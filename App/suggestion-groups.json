@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "groups": [
+    {
+      "id": "casting",
+      "label": "I do not use casting or multi-room audio",
+      "note": "Removes casting/discovery features. Keep off if you cast or use multi-room audio.",
+      "packages": [
+        "com.amazon.awvflingreceiver",
+        "com.amazon.dialservice",
+        "com.amazon.whisperplay.service.install",
+        "com.amazon.whisperplay.contracts",
+        "com.amazon.whisperlink.core.android",
+        "com.amazon.wha.mediabrowserservice",
+        "com.amazon.ods.kindleconnect"
+      ]
+    },
+    {
+      "id": "alexa_extras",
+      "label": "I do not use Alexa music, skills or notifications",
+      "note": "Keeps Alexa voice core; can affect music/skills/notifications.",
+      "packages": [
+        "com.amazon.aiondec",
+        "com.amazon.alexa.externalmediaplayer.fireos",
+        "com.amazon.alexamediaplayer.runtime.ftv",
+        "com.amazon.tv.alexanotifications",
+        "com.amazon.tv.alexaalerts",
+        "com.alexa.alexasongquizwrapper",
+        "com.amazon.aca"
+      ]
+    },
+    {
+      "id": "browser",
+      "label": "I do not use Silk or TV website shortcuts",
+      "note": "Removes browser/website access. Keep off if a workflow depends on Silk.",
+      "packages": [
+        "com.amazon.cloud9",
+        "com.amazon.tv.website_launcher"
+      ]
+    },
+    {
+      "id": "amazon_media",
+      "label": "I do not use Amazon Music, Photos, Kids or gaming",
+      "note": "Can affect photo features, child profiles and Luna. Keeps Prime Video.",
+      "packages": [
+        "com.amazon.tahoe",
+        "com.amazon.gamehub",
+        "com.amazon.imdb.tv.android.app",
+        "com.amazon.hedwig",
+        "com.amazon.minitv.android.app"
+      ]
+    },
+    {
+      "id": "setup_sharing",
+      "label": "I do not use Amazon Wi-Fi sharing or easy setup",
+      "note": "Changes optional provisioning/cloud sharing. Keep off if unsure; network core stays protected.",
+      "packages": [
+        "com.amazon.whisperjoin.middleware.np",
+        "com.amazon.whisperjoin.wss.wifiprovisioner",
+        "com.amazon.wifilocker",
+        "com.amazon.tv.ffsprovisioneeclient"
+      ]
+    }
+  ]
+}

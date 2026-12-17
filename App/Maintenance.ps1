@@ -1,0 +1,696 @@
+﻿# Namespaced settings, exact restore records and Projectivy's own Home service.
+Set-StrictMode -Version 2.0
+$script:ProjectivyLastMenu=$null
+$script:ProjectivyNavigationTrace=@()
+$script:ProjectivyService='com.spocky.projengmenu/com.spocky.projengmenu.services.ProjectivyAccessibilityService'
+$script:SettingDefinitions=@(
+    [pscustomobject]@{Id='secure/always_on_vpn_app';Label='Local filter always-on VPN';Editable=$false;Choices=@();Note='Changed only by the reviewed local-filter connection recovery; another VPN stays untouched.'},
+    [pscustomobject]@{Id='secure/always_on_vpn_lockdown';Label='Block connections without VPN';Editable=$false;Choices=@();Note='The DNS-only local filter does not carry all traffic. Recovery can turn this off only for its own always-on policy.'},
+    [pscustomobject]@{Id='global/window_animation_scale';Label='Window animation duration';Editable=$true;Choices=@('0','0.5','1','1.5','2');Note='0 turns these animations off; 0.5 halves their duration. Test TV menus afterwards.'},
+    [pscustomobject]@{Id='global/transition_animation_scale';Label='Screen transition duration';Editable=$true;Choices=@('0','0.5','1','1.5','2');Note='Changes transitions, not video playback speed.'},
+    [pscustomobject]@{Id='global/animator_duration_scale';Label='Animated controls duration';Editable=$true;Choices=@('0','0.5','1','1.5','2');Note='Changes Android animator duration; test menu controls afterwards.'},
+    [pscustomobject]@{Id='system/screen_off_timeout';Label='Screen timeout (milliseconds)';Editable=$true;Choices=@('600000','1200000','1800000','3600000');Note='10, 20, 30 or 60 minutes. Fire OS can use another idle policy. Keep screen protection on.'},
+    [pscustomobject]@{Id='secure/sleep_timeout';Label='Sleep timeout (milliseconds)';Editable=$true;Choices=@('1200000','1800000','3600000');Note='20, 30 or 60 minutes. A saved value does not prove Fire OS follows it.'},
+    [pscustomobject]@{Id='global/stay_on_while_plugged_in';Label='Stay awake while powered';Editable=$true;Choices=@('0');Note='0 turns the developer stay-awake setting off. Keep normal screen protection.'},
+    [pscustomobject]@{Id='global/adb_enabled';Label='ADB debugging';Editable=$false;Choices=@();Note='Read only. Turn debugging off in the TV menu after testing.'},
+    [pscustomobject]@{Id='global/hdmi_control_enabled';Label='HDMI-CEC system value';Editable=$false;Choices=@();Note='Read only. Remote and sound controls can depend on CEC.'},
+    [pscustomobject]@{Id='global/auto_time';Label='Automatic time';Editable=$false;Choices=@();Note='Read only. Correct time helps sign-in and secure connections.'},
+    [pscustomobject]@{Id='global/auto_time_zone';Label='Automatic time zone';Editable=$false;Choices=@();Note='Read only.'},
+    [pscustomobject]@{Id='secure/screensaver_enabled';Label='Screen protection';Editable=$false;Choices=@();Note='Read only. Keep normal screen protection on.'},
+    [pscustomobject]@{Id='secure/screensaver_activate_on_sleep';Label='Screen protection on sleep';Editable=$false;Choices=@();Note='Read only; Fire OS may use its own preferences.'},
+    [pscustomobject]@{Id='secure/accessibility_enabled';Label='Accessibility master setting';Editable=$false;Choices=@();Note='Changed only by reviewed Projectivy Home setup or its restore record.'},
+    [pscustomobject]@{Id='secure/enabled_accessibility_services';Label='Accessibility service list';Editable=$false;Choices=@();Note='Other entries stay intact. A listed service is not proof it is running.'}
+)
+function Get-ScopedDefinition([string]$Id) {
+    $found=@($script:SettingDefinitions | Where-Object Id -CEQ $Id)
+    if ($found.Count -ne 1) {throw 'Unknown settings field.'};return $found[0]
+}
+function Get-SettingChoiceOptions([string]$Id) {
+    $definition=Get-ScopedDefinition $Id
+    foreach ($value in $definition.Choices) {
+        $label=if ($Id -in @('system/screen_off_timeout','secure/sleep_timeout')) {([long]$value/60000).ToString()+' minutes'}
+        elseif ($Id -notlike '*animation*' -and $Id -notlike '*animator*') {if ($value -eq '0') {'Off'} else {'On'}}
+        else {switch ($value) {'0' {'0 (off)'} '0.5' {'0.5 (half duration)'} '1' {'1 (normal duration)'} default {$value+' times normal duration'}}}
+        [pscustomobject]@{Label=$label;Value=[string]$value}
+    }
+}
+function Test-ProjectivyService([string]$Component) {
+    return ($Component -ceq $script:ProjectivyService -or $Component -ceq 'com.spocky.projengmenu/.services.ProjectivyAccessibilityService')
+}
+function ConvertFrom-ServiceList([string]$Value) {
+    if (-not $Value) {return @()};$parts=@($Value -split ':')
+    foreach ($part in $parts) {if ($part -notmatch '\A[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+\z') {throw 'Unreadable accessibility service list.'}}
+    $normal=@(foreach ($part in $parts) {$pkg,$cls=$part -split '/',2;if ($cls.StartsWith('.')) {$cls=$pkg+$cls};$pkg+'/'+$cls})
+    if (@($normal | Select-Object -Unique).Count -ne $parts.Count) {throw 'Duplicate accessibility entries need review on the TV.'};return $parts
+}
+function Assert-ScopedRecord($Record) {
+    $null=Get-ScopedDefinition $Record.Id
+    if ($Record.Exists -isnot [bool]) {throw 'Invalid settings existence field.'}
+    if (-not $Record.Exists) {if ([string]$Record.Value -ne '') {throw 'An absent setting cannot have a saved value.'};return}
+    if ($Record.Id -ceq 'secure/always_on_vpn_app') {if ($Record.Value -and $Record.Value -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$') {throw 'Unreadable always-on VPN package.'};return}
+    if ($Record.Id -ceq 'secure/always_on_vpn_lockdown' -and $Record.Value -cnotin @('0','1')) {throw 'Unreadable block-without-VPN value.'}
+    if ($Record.Id -eq 'secure/enabled_accessibility_services') {$null=ConvertFrom-ServiceList ([string]$Record.Value)}
+    elseif ([string]$Record.Value -notmatch '^-?\d{1,12}(?:\.\d{1,8})?$') {throw 'The settings value is not a recognised numeric value.'}
+}
+function Get-ScopedSetting([string]$Id) {
+    $null=Get-ScopedDefinition $Id;$space,$name=$Id -split '/',2
+    $answer=Invoke-TV "settings get $space $name" -AllowFailure
+    if ($answer.Code -ne 0 -or ($answer.Out+' '+$answer.Error) -match '(?i)(exception|permission deni|error:|usage:|unable to run)') {throw "Cannot read $Id."}
+    $value=$answer.Out.Trim();$exists=$true
+    if ($value -eq 'null' -or -not $value.Length) {
+        $query=Invoke-TV "content query --uri content://settings/$space --projection name:value --where `"name='$name'`"" -AllowFailure
+        if ($query.Code -ne 0 -or $query.Error) {throw "Cannot establish the original value of $Id."}
+        if ($query.Out.Trim() -eq 'No result found.') {$exists=$false;$value=''}
+        elseif ($value -eq '' -and $query.Out.Trim() -ceq "Row: 0 name=$name, value=") {$exists=$true}
+        else {throw "The original $Id value is ambiguous. No guessed value will be saved."}
+    }
+    $record=[pscustomobject]@{Id=$Id;Exists=$exists;Value=$value};Assert-ScopedRecord $record;return $record
+}
+function Test-ScopedMatch($A,$B) {return ($A.Exists -eq $B.Exists -and [string]$A.Value -ceq [string]$B.Value)}
+function Set-ScopedSetting($Record) {
+    Assert-ScopedRecord $Record;$space,$name=$Record.Id -split '/',2
+    if ($Record.Id -eq 'secure/accessibility_enabled' -and $Record.Exists -and $Record.Value -eq '1' -and (Get-ScopedSetting $Record.Id).Value -ne '1') {
+        $services=Get-ScopedSetting 'secure/enabled_accessibility_services';$list=@(ConvertFrom-ServiceList $services.Value)
+        if (-not @($list | Where-Object {Test-ProjectivyService $_}).Count -or @($list | Where-Object {-not (Test-ProjectivyService $_)}).Count) {throw 'The accessibility list changed. Review its services on the TV before switching the master setting on.'}
+    }
+    if ($Record.Id -eq 'secure/accessibility_enabled' -and (-not $Record.Exists -or $Record.Value -eq '0')) {
+        $services=Get-ScopedSetting 'secure/enabled_accessibility_services'
+        if (@(ConvertFrom-ServiceList $services.Value | Where-Object {-not (Test-ProjectivyService $_)}).Count) {throw 'Other accessibility services are present. The master switch was left unchanged.'}
+    }
+    $command=if ($Record.Exists) {"settings put $space $name '$($Record.Value)'"} else {"settings delete $space $name"}
+    Assert-TidyWriteContinue
+    $result=Invoke-TV $command -AllowFailure
+    if ($result.Code -ne 0 -or ($result.Out+' '+$result.Error) -match '(?i)(exception|permission deni|error:)') {throw "Fire OS refused $($Record.Id). $($result.Out) $($result.Error)"}
+    if (-not (Test-ScopedMatch (Get-ScopedSetting $Record.Id) $Record)) {throw "The value did not read back as requested: $($Record.Id)."}
+}
+function Assert-MaintenanceOperation($Operation) {
+    if ($Operation.Kind -ceq 'ProjectivyPreference') {Assert-ProjectivyPreferenceOperation $Operation;return}
+    if ($Operation.Kind -cin @('AppEnabled','AppHidden')) {Assert-RequestedRestoreOperation $Operation;return}
+    if ($Operation.Kind -ceq 'FilterVpnSetting') {
+        if ($Operation.Name -cnotin @('secure/always_on_vpn_app','secure/always_on_vpn_lockdown') -or $Operation.Before.Id -cne $Operation.Name -or $Operation.After.Id -cne $Operation.Name) {throw 'Unknown local-filter VPN recovery field.'}
+        Assert-ScopedRecord $Operation.Before;Assert-ScopedRecord $Operation.After
+        if (-not $Operation.After.Exists) {throw 'A VPN recovery cannot delete a settings row.'}
+        if ($Operation.Name -ceq 'secure/always_on_vpn_app') {
+            if ($Operation.Before.Value -cne 'dnsfilter.android' -or $Operation.After.Value -cne '') {throw 'Only clearing the local filter always-on choice is allowed.'}
+        } elseif ($Operation.After.Value -cne '0') {throw 'VPN recovery can only turn block-without-VPN off.'}
+        return
+    }
+    if ($Operation.Kind -ceq 'FilterDisplay') {
+        if ($Operation.Name -cne 'localfilter/forceAndroidDisplayMode' -or $Operation.Before.Id -cne $Operation.Name -or $Operation.After.Id -cne $Operation.Name -or $Operation.Before.Exists -isnot [bool] -or $Operation.After.Exists -isnot [bool] -or -not $Operation.Before.Exists -or -not $Operation.After.Exists -or $Operation.Before.Value -cnotin @('none','portrait') -or $Operation.After.Value -cne 'landscape') {throw 'Invalid local filter display operation.'}
+        try {$config=ConvertFrom-LocalFilterConfig ([Convert]::FromBase64String($Operation.OriginalConfig))} catch {throw 'Invalid original local filter config in the restore record.'}
+        if ($config.Mode -cne $Operation.Before.Value) {throw 'The saved filter config and its original display value disagree.'};return
+    }
+    if ($Operation.Kind -ne 'ScopedSetting' -or $Operation.Name -cne $Operation.Before.Id -or $Operation.Name -cne $Operation.After.Id) {throw 'Invalid settings operation.'}
+    Assert-ScopedRecord $Operation.Before;Assert-ScopedRecord $Operation.After
+    if (-not $Operation.After.Exists) {throw 'A new setting action cannot delete a settings row.'}
+    $definition=Get-ScopedDefinition $Operation.Name
+    if ($definition.Editable -and $Operation.After.Value -notin $definition.Choices) {throw 'Unreviewed setting choice.'}
+    if (-not $definition.Editable -and $Operation.Name -notin @('secure/enabled_accessibility_services','secure/accessibility_enabled')) {throw 'This setting is read only.'}
+    if ($Operation.Name -eq 'secure/accessibility_enabled' -and $Operation.After.Value -cne '1') {throw 'Only the reviewed Projectivy switch-on operation is accepted.'}
+    if ($Operation.Name -eq 'secure/enabled_accessibility_services') {
+        $before=@(ConvertFrom-ServiceList $Operation.Before.Value);$after=@(ConvertFrom-ServiceList $Operation.After.Value)
+        $beforeOthers=@($before | Where-Object {-not (Test-ProjectivyService $_)}) -join ':'
+        $afterOthers=@($after | Where-Object {-not (Test-ProjectivyService $_)}) -join ':'
+        $had=@($before | Where-Object {Test-ProjectivyService $_}).Count -gt 0;$has=@($after | Where-Object {Test-ProjectivyService $_}).Count -gt 0
+        if ($beforeOthers -cne $afterOthers -or $had -eq $has) {throw 'Only adding or removing the Projectivy service is allowed. Other service entries stay intact.'}
+    }
+}
+function New-ScopedPlan($Changes) {
+    $ops=New-Object 'System.Collections.Generic.List[object]';$seen=@{}
+    foreach ($change in $Changes) {
+        if ($seen.ContainsKey($change.Id)) {throw 'A settings field was selected twice.'};$seen[$change.Id]=$true
+        $before=Get-ScopedSetting $change.Id;$after=[pscustomobject]@{Id=$change.Id;Exists=$true;Value=[string]$change.Value};Assert-ScopedRecord $after
+        if (Test-ScopedMatch $before $after) {continue}
+        $op=[pscustomobject]@{Kind='ScopedSetting';Name=$change.Id;Label=(Get-ScopedDefinition $change.Id).Label;Before=$before;After=$after;Status='Pending';UndoStatus='';Error=''}
+        Assert-MaintenanceOperation $op;$ops.Add($op)
+    };return $ops.ToArray()
+}
+function New-ProjectivyHomePlan([switch]$Off) {
+    if (-not $Off) {
+        $meta=Get-LivePackageMetadata 'com.spocky.projengmenu'
+        if ($meta.State -notin @(0,1) -or -not $meta.HiddenRead -or $meta.Hidden) {throw 'Projectivy needs to be installed and visible first.'}
+        if ((Invoke-TV 'dumpsys package com.spocky.projengmenu').Out -notmatch 'ProjectivyAccessibilityService') {throw 'The expected Projectivy service was not found. Review this app version on the TV.'}
+    }
+    $services=Get-ScopedSetting 'secure/enabled_accessibility_services';$flag=Get-ScopedSetting 'secure/accessibility_enabled'
+    $list=@(ConvertFrom-ServiceList $services.Value);$changes=@()
+    if ($Off) {
+        if (@($list | Where-Object {Test-ProjectivyService $_}).Count) {$changes+=@{Id=$services.Id;Value=(@($list | Where-Object {-not (Test-ProjectivyService $_)}) -join ':')}}
+    } else {
+        if (@($list | Where-Object {$_ -like 'io.github.toolicious.homeonfire/*'}).Count) {throw 'Turn off Home on Fire in its TV app before using Projectivy Home. Two Home redirects can compete.'}
+        if ($flag.Value -ne '1' -and @($list | Where-Object {-not (Test-ProjectivyService $_)}).Count) {throw 'Other services are listed while accessibility is off. Review them in the TV accessibility settings first.'}
+        if (-not @($list | Where-Object {Test-ProjectivyService $_}).Count) {$changes+=@{Id=$services.Id;Value=(@($list)+$script:ProjectivyService -join ':')}}
+        if ($flag.Value -ne '1') {$changes+=@{Id=$flag.Id;Value='1'}}
+    };return @(New-ScopedPlan $changes)
+}
+function Read-MaintenanceRecord([string]$Path) {
+    $record=Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($record.Kind -ne 'Maintenance' -or $record.Schema -ne 1 -or @($record.Operations).Count -gt 32 -or -not $record.Identity.Id -or -not $record.Identity.Fingerprint) {throw 'Unknown settings/Home restore record.'}
+    $seen=@{}
+    foreach ($op in $record.Operations) {
+        Assert-MaintenanceOperation $op
+        if ($seen.ContainsKey($op.Name) -or $op.Status -notin @('Pending','Attempting','Done','Refused','Unconfirmed') -or $op.UndoStatus -notin @('','Restored','Needs review')) {throw 'Invalid or edited restore record.'};$seen[$op.Name]=$true
+    };return $record
+}
+function Sync-ProjectivyMasterObservation($Record,[string]$Path) {
+    # Android can turn this flag on while it binds the service. Accept only the
+    # reviewed companion target, after this record verified its own service addition.
+    $masters=@($Record.Operations | Where-Object {$_.Name -ceq 'secure/accessibility_enabled' -and $_.Status -ceq 'Pending' -and $_.UndoStatus -ceq ''})
+    $services=@($Record.Operations | Where-Object {$_.Name -ceq 'secure/enabled_accessibility_services' -and $_.Status -ceq 'Done' -and $_.UndoStatus -ceq ''})
+    if ($masters.Count -ne 1 -or $services.Count -ne 1) {return}
+    $master=$masters[0];$service=$services[0]
+    Assert-MaintenanceOperation $master;Assert-MaintenanceOperation $service
+    $beforeList=@(ConvertFrom-ServiceList $service.Before.Value);$afterList=@(ConvertFrom-ServiceList $service.After.Value)
+    if (@($beforeList | Where-Object {Test-ProjectivyService $_}).Count -or $afterList.Count -ne 1 -or -not (Test-ProjectivyService $afterList[0]) -or $master.After.Value -cne '1') {return}
+    Assert-ExpectedDeviceIdentity $Record.Identity
+    $current=Get-ScopedSetting $master.Name
+    Assert-ExpectedDeviceIdentity $Record.Identity
+    if (-not (Test-ScopedMatch $current $master.After)) {Assert-ExpectedDeviceIdentity $Record.Identity;return}
+    if (-not (Test-ScopedMatch (Get-ScopedSetting $service.Name) $service.After)) {throw 'The accessibility service list changed after the reviewed addition. No master-setting write was sent.'}
+    Assert-ExpectedDeviceIdentity $Record.Identity
+    $master.Status='Done';$master.Error='';Write-AtomicJson $Path $Record
+    Write-TidyLog 'Verified accessibility master: already on after the Projectivy service addition. No extra setting write was needed.'
+}
+function Invoke-MaintenancePlan($Scan,$Operations,[string]$BackupRoot) {
+    Assert-DeviceReady;$identity=Get-DeviceIdentity
+    if ($identity.Id -ne $Scan.Identity.Id -or $identity.Fingerprint -ne $Scan.Identity.Fingerprint) {throw 'The TV changed since the settings review.'}
+    $seen=@{}
+    if (@($Operations).Count -lt 1 -or @($Operations).Count -gt 32) {throw 'Review between one and 32 settings in one plan.'}
+    foreach ($op in $Operations) {
+        Assert-MaintenanceOperation $op
+        if ($op.Kind -ceq 'FilterDisplay') {throw 'New filter display trials are withdrawn. The older records remain readable for recovery and Undo.'}
+        if ($op.Status -ne 'Pending' -or $op.UndoStatus -ne '') {throw 'An old settings plan cannot be applied again. Read the TV and create a fresh review.'}
+        if ($seen.ContainsKey($op.Name)) {throw 'Duplicate setting in the plan.'};$seen[$op.Name]=$true
+    }
+    $folder=Join-Path (Join-Path $BackupRoot $identity.Id.Substring(0,16)) ([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8))
+    $path=Join-Path $folder 'maintenance.json'
+    $record=[pscustomobject]@{Schema=1;Kind='Maintenance';CreatedUtc=[DateTime]::UtcNow.ToString('o');Identity=$identity;Finished=$false;Operations=@($Operations)}
+    Write-AtomicJson $path $record;Write-TidyLog "Settings/Home undo record: $path"
+    foreach ($op in $record.Operations) {
+        if ($op.Status -ceq 'Done') {continue}
+        if ($script:CancelRequested) {break}
+        $now=Get-DeviceIdentity
+        if ($now.Id -ne $identity.Id -or $now.Fingerprint -ne $identity.Fingerprint) {throw 'The selected TV changed. No further settings were sent.'}
+        if (-not (Test-ScopedMatch (Get-MaintenanceValue $op $identity) $op.Before)) {
+            # The bind can finish between the first companion observation and
+            # this loop iteration. Reconcile this same guarded case once more.
+            if ($op.Name -ceq 'secure/accessibility_enabled') {Sync-ProjectivyMasterObservation $record $path}
+            if ($op.Status -ceq 'Done') {continue}
+            throw 'A setting changed outside the review. No further settings were sent.'
+        }
+        Assert-ExpectedDeviceIdentity $identity
+        if ($script:CancelRequested) {break}
+        $op.Status='Attempting';Write-AtomicJson $path $record
+        try {if ($op.Kind -ceq 'FilterVpnSetting') {Assert-FilterVpnOwner $identity -RequireLocal};Set-MaintenanceValue $op $op.After $identity $op.Before.Value;Assert-ExpectedDeviceIdentity $identity;$op.Status='Done';Write-AtomicJson $path $record;Write-TidyLog "Verified setting: $($op.Label)"}
+        catch {$op.Status='Unconfirmed';$op.Error=$_.Exception.Message;Write-AtomicJson $path $record;throw "Settings/Home setup stopped. Its saved record can check or restore attempted changes. $($_.Exception.Message)"}
+        if ($op.Name -ceq 'secure/enabled_accessibility_services') {Sync-ProjectivyMasterObservation $record $path}
+    }
+    $record.Finished=(@($record.Operations | Where-Object Status -notin @('Done','Refused')).Count -eq 0)
+    Write-AtomicJson $path $record;Write-TidyLog "Settings/Home record saved: $path";return $path
+}
+function Test-ProjectivyDerivedUndoValue($Record,$Operation,$Current) {
+    # Removing the last service can create an explicit 0 even when the original
+    # flag was absent. Accept that value only after this record restored its list.
+    if ($Operation.Name -cne 'secure/accessibility_enabled' -or $Operation.Before.Exists -or -not $Current.Exists -or $Current.Value -cne '0') {return $false}
+    $services=@($Record.Operations | Where-Object {$_.Name -ceq 'secure/enabled_accessibility_services' -and $_.Status -ceq 'Done' -and $_.UndoStatus -ceq 'Restored'})
+    if ($services.Count -ne 1) {return $false};$service=$services[0]
+    Assert-MaintenanceOperation $Operation;Assert-MaintenanceOperation $service
+    $before=@(ConvertFrom-ServiceList $service.Before.Value);$after=@(ConvertFrom-ServiceList $service.After.Value)
+    if ($before.Count -ne 0 -or $after.Count -ne 1 -or -not (Test-ProjectivyService $after[0])) {return $false}
+    Assert-ExpectedDeviceIdentity $Record.Identity
+    $same=Test-ScopedMatch (Get-ScopedSetting $service.Name) $service.Before
+    Assert-ExpectedDeviceIdentity $Record.Identity
+    return $same
+}
+function Invoke-MaintenanceUndo([string]$Path) {
+    $record=Read-MaintenanceRecord $Path;Assert-DeviceReady;$identity=Get-DeviceIdentity
+    if ($identity.Id -ne $record.Identity.Id -or $identity.Fingerprint -ne $record.Identity.Fingerprint) {throw 'This restore record belongs to another TV or firmware.'}
+    # Also recover the pending companion flag in records stopped by older versions.
+    Sync-ProjectivyMasterObservation $record $Path
+    $ops=@($record.Operations | Where-Object {$_.Status -notin @('Pending','Refused') -and $_.UndoStatus -ne 'Restored'})
+    # Check the group first: an outside service-list change also blocks the master switch.
+    foreach ($op in $ops) {$current=Get-MaintenanceValue $op $identity;if (-not (Test-ScopedMatch $current $op.Before) -and -not (Test-ScopedMatch $current $op.After) -and -not (Test-ProjectivyDerivedUndoValue $record $op $current)) {throw 'A value changed outside this record. No restore writes were sent.'}}
+    [array]::Reverse($ops)
+    # Removing our service first lets Android settle its derived master flag.
+    # A direct flag-off while the service is bound can be immediately overwritten.
+    if (@($ops | Where-Object Name -CEQ 'secure/accessibility_enabled').Count) {
+        $serviceOps=@($ops | Where-Object Name -CEQ 'secure/enabled_accessibility_services')
+        $ops=@($serviceOps)+@($ops | Where-Object Name -CNE 'secure/enabled_accessibility_services')
+    }
+    foreach ($op in $ops) {
+        if ($script:CancelRequested) {break}
+        try {
+            Assert-ExpectedDeviceIdentity $identity
+            $current=Get-MaintenanceValue $op $identity
+            if (-not (Test-ScopedMatch $current $op.Before)) {
+                if (-not (Test-ScopedMatch $current $op.After) -and -not (Test-ProjectivyDerivedUndoValue $record $op $current)) {throw 'An outside change was left for review.'}
+                Assert-ExpectedDeviceIdentity $identity
+                if ($op.Kind -ceq 'FilterVpnSetting') {Assert-FilterVpnOwner $identity}
+                Set-MaintenanceValue $op $op.Before $identity $op.After.Value
+            }
+            Assert-ExpectedDeviceIdentity $identity
+            $op.UndoStatus='Restored';$op.Error='';Write-AtomicJson $Path $record
+        } catch {
+            $op.UndoStatus='Needs review';$op.Error=$_.Exception.Message;Write-AtomicJson $Path $record;throw
+        }
+    }
+    $remaining=@($record.Operations | Where-Object {$_.Status -notin @('Pending','Refused') -and $_.UndoStatus -ne 'Restored'}).Count
+    if ($remaining) {Write-TidyLog "Settings/Home Undo stopped: $remaining attempted change(s) still need checking or restoring. Retry this same record."}
+    else {Write-TidyLog 'Recorded settings/Home changes restored. Only preferences listed in this record were restored.'}
+    if (@($record.Operations | Where-Object {$_.Kind -ceq 'FilterDisplay' -and $_.UndoStatus -ceq 'Restored'}).Count) {Write-TidyLog 'The old filter display preference now matches its original value. The filter was not force-closed. A saved display preference may take effect when its app next opens.'}
+}
+function Get-SettingsObservations([switch]$EditableOnly) {
+    Assert-DeviceReady;$identity=Get-DeviceIdentity
+    $rows=New-Object 'System.Collections.Generic.List[object]'
+    foreach ($d in @($script:SettingDefinitions | Where-Object {-not $EditableOnly -or $_.Editable})) {
+        Update-TidyUI
+        if ($script:CancelRequested) {throw 'Settings read stopped. No partial settings result is shown as a completed read.'}
+        try {$r=Get-ScopedSetting $d.Id;$rows.Add([pscustomobject]@{Id=$d.Id;Label=$d.Label;State=$(if ($r.Exists) {'Reported'} else {'Not stored'});Value=$r.Value;Note=$d.Note})}
+        catch {$rows.Add([pscustomobject]@{Id=$d.Id;Label=$d.Label;State='Unreadable';Value='';Note=$_.Exception.Message})}
+    }
+    Assert-ExpectedDeviceIdentity $identity
+    return $rows.ToArray()
+}
+function ConvertFrom-ForegroundActivity([string]$Text) {
+    $lines=@($Text -split "`n" | Where-Object {$_ -match '^\s*(?:mResumedActivity|topResumedActivity)\s*[:=]'})
+    $components=@();$unreadable=$false
+    foreach ($line in $lines) {
+        if ($line -match '^\s*(?:mResumedActivity|topResumedActivity)\s*[:=]\s*null\s*$') {continue}
+        if ($line -match '^\s*(?:mResumedActivity|topResumedActivity)\s*[:=]\s*ActivityRecord\{[^}\r\n]*\bu0\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+)(?=\s|})') {$components+=@($Matches[1])}
+        else {$unreadable=$true}
+    }
+    $unique=@($components | Select-Object -Unique)
+    if ($unreadable -or $unique.Count -gt 1) {return [pscustomobject]@{State='Ambiguous';Component='';Package=''}}
+    if ($unique.Count -ne 1 -or $Text -match '(?im)^\s*(?:Error:|Permission Denial:|java\.lang\.)') {return [pscustomobject]@{State='Unavailable';Component='';Package=''}}
+    return [pscustomobject]@{State='Reported';Component=$unique[0];Package=($unique[0] -split '/',2)[0]}
+}
+function Get-TVForegroundActivity {
+    $answer=Invoke-TV 'dumpsys activity activities' -AllowFailure
+    if ($answer.Code -ne 0 -or $answer.Error) {return ConvertFrom-ForegroundActivity ''}
+    return ConvertFrom-ForegroundActivity $answer.Out
+}
+function Test-ProjectivyHomeButton($ExpectedIdentity,[ValidateRange(0,15)][int]$WaitSeconds=8) {
+    Assert-DeviceReady;Assert-ExpectedDeviceIdentity $ExpectedIdentity
+    $before=Get-TVForegroundActivity
+    Assert-ExpectedDeviceIdentity $ExpectedIdentity
+    if ($script:CancelRequested) {throw 'Home-button test stopped before sending a button.'}
+    Send-TVButton 'Home'
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    while ($timer.Elapsed.TotalSeconds -lt $WaitSeconds) {
+        Update-TidyUI
+        if ($script:CancelRequested) {throw 'Home was requested, but the observation was stopped. No launcher result is claimed.'}
+        [Threading.Thread]::Sleep(50)
+    }
+    if ($script:CancelRequested) {throw 'Home was requested, but the observation was stopped. No launcher result is claimed.'}
+    $after=Get-TVForegroundActivity
+    Assert-ExpectedDeviceIdentity $ExpectedIdentity
+    $lines=@("One Home-button test, observed after $WaitSeconds second(s).")
+    $lines+=@('Before: '+$(if ($before.State -eq 'Reported') {$before.Component} else {$before.State}))
+    $lines+=@('After: '+$(if ($after.State -eq 'Reported') {$after.Component} else {$after.State}))
+    if ($after.Component -match '^com\.spocky\.projengmenu/(?:com\.spocky\.projengmenu)?\.ui\.home\.MainActivity$') {
+        $lines+=@('Projectivy Home was foreground after this Home request.')
+        if ($before.Component -eq $after.Component) {$lines+=@('It was already foreground beforehand. Repeat from another app to check the return to Home.')}
+    } elseif ($after.Package -eq 'com.amazon.tv.launcher') {$lines+=@('Amazon Home was foreground at the observation time. Check Projectivy accessibility, Override current launcher and the TV screen.')}
+    elseif ($after.Package -eq 'com.spocky.projengmenu') {$lines+=@('A Projectivy activity was foreground, but it was not its recognised Home activity. Check the TV screen and repeat from another app.')}
+    else {$lines+=@('The tool could not confirm either Home screen. Check the TV; an unknown or ambiguous read is not success.')}
+    $lines+=@('This is one observation. It does not prove the official default, delay-free switching, future Home presses or autostart. Test a real restart separately.')
+    return $lines -join "`r`n"
+}
+function Get-ProjectivyHomeReport {
+    Assert-DeviceReady;$lines=New-Object 'System.Collections.Generic.List[string]';$identity=Get-DeviceIdentity
+    $lines.Add("$($identity.Model), Android API $($identity.SDK)")
+    $resolve=(Invoke-TV 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure).Out.Trim()
+    if ($resolve -match '\A[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+\z') {$lines.Add('System Home resolver: '+$resolve)} else {$lines.Add('System Home resolver unavailable on this firmware. A redirect does not prove a new system default.')}
+    foreach ($id in @('secure/accessibility_enabled','secure/enabled_accessibility_services')) {try {$r=Get-ScopedSetting $id;$lines.Add($id+': '+$(if ($r.Exists) {$r.Value} else {'not stored'}))} catch {$lines.Add($id+': unreadable')}}
+    if (Get-Command Get-AccessibilityRuntimeText -ErrorAction SilentlyContinue) {$lines.Add((Get-AccessibilityRuntimeText))}
+    $dump=(Invoke-TV 'dumpsys package com.spocky.projengmenu' -AllowFailure).Out
+    $lines.Add('Projectivy boot receiver declared: '+[bool]($dump -match 'StartUpBootReceiver'))
+    $foreground=Get-TVForegroundActivity
+    $lines.Add('Current foreground activity: '+$(if ($foreground.State -eq 'Reported') {$foreground.Component} else {$foreground.State}))
+    $lines.Add('A declared receiver or listed service does not prove autostart or an active Home redirect.')
+    $lines.Add('Projectivy Home setup reads its visible Override current launcher and Autostart on boot controls. Private preference files are not edited.')
+    $lines.Add('Home setup verifies one real Home press. A saved boot target still needs a real restart to verify startup.')
+    Assert-ExpectedDeviceIdentity $identity
+    return $lines -join "`r`n"
+}
+# Opening a screen is separate from changing its preferences or the Home service.
+function Test-FireTVSettingsReply($Reply) {
+    return ($Reply.Code -eq 0 -and ($Reply.Out+' '+$Reply.Error) -notmatch '(?i)(error:|error\s+type\s+\d+\b|exception|permission deni|unable to resolve|does not exist|status:\s*timeout)')
+}
+function Get-FireTVSettingsObservation($Identity,[switch]$FinishStep,[switch]$AllowEntryNavigation) {
+    Assert-SetupReady $Identity -FinishStep:$FinishStep
+    $fg=Get-TVForegroundActivity
+    Assert-SetupReady $Identity -FinishStep:$FinishStep
+    $state='Unconfirmed';$note=($fg.State+' '+$fg.Component).Trim()
+    if ($fg.State -ceq 'Reported') {
+        if ($fg.Component -cin @('com.amazon.tv.launcher/.ui.MainSettingsActivity','com.amazon.tv.launcher/com.amazon.tv.launcher.ui.MainSettingsActivity')) {$state='Confirmed'}
+        elseif ($fg.Package -cin @('com.amazon.tv.settings','com.amazon.tv.settings.v2') -and $fg.Component -notmatch '(?i)(?:/|\.)hud\.HudActivity$') {$state='Confirmed'}
+        elseif ($fg.Package -ceq 'com.amazon.tv.launcher') {
+            try {
+                $doc=Get-SetupHierarchy $Identity -FinishStep:$FinishStep -AllowLauncherEntry
+                if (Test-SetupSettingsGrid $doc) {$state='Confirmed'}
+                elseif ($AllowEntryNavigation) {
+                    $entry=Find-SetupControl $doc @('Settings')
+                    if ($null -ne $entry -and (Test-SetupNavigationControl $entry)) {
+                        Invoke-SetupControl $entry $Identity -FinishStep:$FinishStep -Navigation -AllowLauncherEntry
+                        $state='Navigation requested';$note='Selected the unique observed Settings entry. Its destination still needs checking.'
+                    }
+                }
+            } catch {
+                if ($_.Exception.Data['SetupCaptureFailure']) {throw}
+                Assert-SetupReady $Identity -FinishStep:$FinishStep
+                $note=$_.Exception.Message
+            }
+        } elseif ($fg.Package -ceq 'com.spocky.projengmenu') {$note='Projectivy is in front after the Fire TV Settings request.'}
+    }
+    return [pscustomobject]@{State=$state;Component=$fg.Component;Package=$fg.Package;Note=$note}
+}
+function Wait-FireTVSettingsScreen($Identity,[switch]$FinishStep,[ValidateRange(0,4000)][int]$WaitMilliseconds=1200,[switch]$NoEntryNavigation) {
+    $watch=[Diagnostics.Stopwatch]::StartNew();$same='';$seen=0;$canSelectEntry=(-not $NoEntryNavigation);$observation=$null
+    do {
+        $observation=Get-FireTVSettingsObservation $Identity -FinishStep:$FinishStep -AllowEntryNavigation:$canSelectEntry
+        if ($observation.State -ceq 'Navigation requested') {$canSelectEntry=$false}
+        if ($observation.State -ceq 'Confirmed') {
+            if ($same -ceq $observation.Component) {$seen++} else {$same=$observation.Component;$seen=1}
+            if ($seen -ge 2) {return $observation}
+        } else {$same='';$seen=0}
+        if ($watch.ElapsedMilliseconds -ge $WaitMilliseconds) {break}
+        $pause=[Diagnostics.Stopwatch]::StartNew()
+        while ($pause.ElapsedMilliseconds -lt 160) {Update-TidyUI;[Threading.Thread]::Sleep(15)}
+        Assert-SetupReady $Identity -FinishStep:$FinishStep
+    } while ($true)
+    # One short glimpse is not a completed open: a Home redirect can take over.
+    if ($observation.State -ceq 'Confirmed') {$observation.State='Unconfirmed';$observation.Note='Settings appeared once, but a second matching foreground observation was not obtained.'}
+    return $observation
+}
+function Open-FireTVSettings($ExpectedIdentity=$null,[switch]$FinishStep) {
+    Assert-DeviceReady
+    $identity=if ($null -ne $ExpectedIdentity) {$ExpectedIdentity} else {Get-DeviceIdentity}
+    Assert-SetupReady $identity -FinishStep:$FinishStep
+    $routes=@(
+        [pscustomobject]@{Label='Amazon dedicated Settings';Command='am start -W -a amazon.intent.action.MAINSETTINGS -n com.amazon.tv.launcher/.ui.MainSettingsActivity'},
+        [pscustomobject]@{Label='Android Settings fallback';Command='am start -a android.settings.SETTINGS'}
+    )
+    $failures=New-Object 'System.Collections.Generic.List[string]'
+    foreach ($route in $routes) {
+        Assert-SetupReady $identity -FinishStep:$FinishStep
+        Write-TidyLog ('Opening Fire TV Settings: '+$route.Label)
+        $answer=Invoke-TV $route.Command -TimeoutSeconds 15 -AllowFailure
+        Assert-SetupReady $identity -FinishStep:$FinishStep
+        $reply=($answer.Out+' '+$answer.Error).Trim();if ($reply.Length -gt 900) {$reply=$reply.Substring(0,900)+' [truncated]'}
+        if (-not (Test-FireTVSettingsReply $answer)) {
+            $reason=$route.Label+' refused: '+$reply;$failures.Add($reason);Write-TidyLog $reason;continue
+        }
+        $observed=Wait-FireTVSettingsScreen $identity -FinishStep:$FinishStep
+        if ($observed.State -ceq 'Confirmed') {
+            Write-TidyLog ('Verified Fire TV Settings in front: '+$observed.Component+'. No Home or accessibility setting was changed by this open action.')
+            return
+        }
+        $reason=$route.Label+' not confirmed: '+$observed.Note
+        if ($reason.Length -gt 1100) {$reason=$reason.Substring(0,1100)+' [truncated]'}
+        $failures.Add($reason);Write-TidyLog $reason
+    }
+    Throw-SetupNavigationError ('Fire TV Settings did not stay in front. '+($failures -join ' | ')+'. Earlier saved changes stay in Undo. No launcher or accessibility preference was changed by this open action.')
+}
+
+function Open-FireTVSettingsTile($ExpectedIdentity) {
+    Assert-SetupReady $ExpectedIdentity
+    $meta=Get-LivePackageMetadata 'org.firetvtidy.settings'
+    if (-not $meta.HiddenRead -or $meta.Hidden -or $meta.State -notin @(0,1)) {throw 'The Settings tile is hidden, disabled or unreadable. Restore its earlier cleanup record before opening it.'}
+    Assert-SetupReady $ExpectedIdentity
+    Write-TidyLog 'Testing the installed Fire TV Settings tile. The PC does not send a second Settings route or press a Settings entry during this check.'
+    $answer=Invoke-TV 'am start -W -n org.firetvtidy.settings/.MainActivity -a android.intent.action.MAIN' -TimeoutSeconds 15 -AllowFailure
+    Assert-SetupReady $ExpectedIdentity
+    if (-not (Test-FireTVSettingsReply $answer)) {
+        $reply=($answer.Out+' '+$answer.Error).Trim();if ($reply.Length -gt 1000) {$reply=$reply.Substring(0,1000)+' [truncated]'}
+        throw ('The installed Settings tile did not open. '+$reply)
+    }
+    $seen=Wait-FireTVSettingsScreen $ExpectedIdentity -WaitMilliseconds 4000 -NoEntryNavigation
+    if ($seen.State -ceq 'Confirmed') {
+        Write-TidyLog ('Verified Fire TV Settings after launching the installed tile: '+$seen.Component+'. You can open Fire TV Settings from Projectivy without the PC.')
+        return
+    }
+    $note=[string]$seen.Note;if ($note.Length -gt 900) {$note=$note.Substring(0,900)+' [truncated]'}
+    Write-TidyLog ('Settings tile result not confirmed: '+$note)
+    Assert-SetupReady $ExpectedIdentity
+    $diagnostic=Invoke-TV 'logcat -d -t 60 -s FireTVTidySettings:W' -TimeoutSeconds 8 -AllowFailure
+    Assert-SetupReady $ExpectedIdentity
+    $lines=@(($diagnostic.Out -split "`n") | Where-Object {$_ -match 'FireTVTidySettings'})
+    if ($lines.Count) {
+        $detail=($lines -join ' ').Trim();if ($detail.Length -gt 1500) {$detail=$detail.Substring(0,1500)+' [truncated]'}
+        Write-TidyLog ('Recent Settings shortcut app replies: '+$detail)
+    }
+    Throw-SetupNavigationError ('The Settings tile remains installed, but its Settings route was not verified. '+$note+'. The PC Fire TV Settings button is still available. No Home, accessibility or display preference was changed.')
+}
+
+function Open-TVSettings([string]$Kind,[switch]$FinishStep) {
+    if ($Kind -ceq 'Projectivy') {Open-KnownHomeApp 'com.spocky.projengmenu';return}
+    if ($Kind -ceq 'Settings') {Open-FireTVSettings -FinishStep:$FinishStep;return}
+    $command=switch ($Kind) {
+        'Home picker' {'am start -a android.settings.HOME_SETTINGS'}
+        'Accessibility' {'am start -a android.settings.ACCESSIBILITY_SETTINGS'}
+        'Applications' {'am start -a android.settings.MANAGE_APPLICATIONS_SETTINGS'}
+        default {throw 'Unknown TV settings screen.'}
+    };Assert-DeviceReady;$result=Invoke-TV $command -AllowFailure
+    if ($result.Code -ne 0 -or ($result.Out+' '+$result.Error) -match '(?i)(Error:|Error\s+type\s+\d+\b|Exception|unable to resolve|does not exist)') {
+        $reply=($result.Out+' '+$result.Error).Trim();if ($reply.Length -gt 1600) {$reply=$reply.Substring(0,1600)+' [truncated]'}
+        throw ("The TV did not confirm opening $Kind. Earlier saved changes stay in Undo. Reply: $reply")
+    }
+    Write-TidyLog "Settings open request: $Kind. Check the TV; an open request is not a saved preference."
+}
+function Send-TVButton([string]$Button) {
+    $keys=@{Up=19;Down=20;Left=21;Right=22;OK=23;Back=4;Home=3;Menu=82}
+    if (-not $keys.ContainsKey($Button)) {throw 'Unknown remote button.'};Assert-DeviceReady;$null=Invoke-TV ('input keyevent '+$keys[$Button])
+}
+function Read-TidyRecord([string]$Path) {
+    if ([IO.Path]::GetFileName($Path) -eq 'setup.json') {return Read-AutoSetupRecord $Path}
+    if ([IO.Path]::GetFileName($Path) -eq 'maintenance.json') {return Read-MaintenanceRecord $Path};return Read-UndoJournal $Path
+}
+function Invoke-TidyUndo([string]$Path) {
+    if ([IO.Path]::GetFileName($Path) -eq 'setup.json') {Invoke-AutoSetupUndo $Path;return}
+    if ([IO.Path]::GetFileName($Path) -eq 'maintenance.json') {Invoke-MaintenanceUndo $Path} else {Invoke-UndoJournal $Path}
+}
+function Get-RestorableTidyOperations($Record) {
+    return @($Record.Operations | Where-Object {$_.Status -notin @('Pending','Refused','Skipped') -and $_.UndoStatus -ne 'Restored'})
+}
+function Get-SavedRecordIndex([string]$Root) {
+    if (-not (Test-Path -LiteralPath $Root -PathType Container)) {return @()}
+    $records=@(foreach ($file in @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object {$_.Name -in @('changes.json','maintenance.json','setup.json')})) {
+        try {
+            $record=Read-TidyRecord $file.FullName
+            $created=[DateTimeOffset]::Parse([string]$record.CreatedUtc,[Globalization.CultureInfo]::InvariantCulture)
+            $done=@(Get-RestorableTidyOperations $record).Count
+            $refused=@($record.Operations | Where-Object Status -eq 'Refused').Count
+            [pscustomobject]@{Label="$($created.LocalDateTime.ToString('dd MMM yyyy HH:mm')) | $($record.Identity.Model) | $done to check/restore | $refused refused";Path=$file.FullName;CreatedUtc=$created.UtcDateTime;DeviceId=$record.Identity.Id;Fingerprint=$record.Identity.Fingerprint;Remaining=$done}
+        } catch {Write-TidyLog "Unreadable record left untouched: $($file.FullName)"}
+    })
+    return @($records | Sort-Object CreatedUtc -Descending)
+}
+function Get-MaintenanceVerification([string]$Path) {
+    $record=Read-MaintenanceRecord $Path;Assert-DeviceReady;$identity=Get-DeviceIdentity
+    if ($identity.Id -ne $record.Identity.Id) {throw 'This settings/Home record belongs to another TV.'}
+    $lines=@('Read-only settings/Home check: '+$record.CreatedUtc)
+    if ($identity.Fingerprint -ne $record.Identity.Fingerprint) {$lines+=@('Firmware changed. Restore is blocked; these are observations only.')}
+    foreach ($op in $record.Operations) {
+        if ($script:CancelRequested) {$lines+=@('Check stopped. Remaining settings were not inspected.');break}
+        if ($op.Status -in @('Pending','Refused') -or $op.UndoStatus -eq 'Restored') {continue}
+        Assert-ExpectedDeviceIdentity $identity
+        try {$current=Get-MaintenanceValue $op $identity;$state=if (Test-ScopedMatch $current $op.After) {'Matches requested value'} else {'Different now'};$lines+=@($op.Name+': '+$state)} catch {$lines+=@($op.Name+': unreadable')}
+        Assert-ExpectedDeviceIdentity $identity
+    };Assert-ExpectedDeviceIdentity $identity;return $lines -join "`r`n"
+}
+function Get-SettingsNameInventory {
+    return @(foreach ($space in @('global','secure','system')) {
+        $answer=Invoke-TV "content query --uri content://settings/$space --projection name" -AllowFailure
+        if ($answer.Code -ne 0 -or $answer.Error -or $answer.Out -match '(?i)(exception|permission deni|error:)') {
+            [pscustomobject]@{Id=$space+'/';Label=$space+' settings provider';State='Unreadable';Value='';Note='This provider did not allow name discovery.'};continue
+        }
+        $found=0;$unreadable=$false
+        foreach ($line in ($answer.Out -split "`n")) {
+            if (-not $line.Trim()) {continue}
+            if ($line -match '^Row:\s*\d+\s+name=([A-Za-z_][A-Za-z0-9_.-]*)\s*$') {
+                $found++
+                [pscustomobject]@{Id=$space+'/'+$Matches[1];Label=$Matches[1];State='Name found';Value='not read';Note='Discovered field; read only here. Use the TV menu for settings outside the reviewed choices.'}
+            } elseif ($line.Trim() -ne 'No result found.') {$unreadable=$true}
+        }
+        if ($unreadable -or (-not $found -and $answer.Out.Trim() -ne 'No result found.')) {
+            [pscustomobject]@{Id=$space+'/';Label=$space+' settings provider';State=$(if ($found) {'Partial discovery'} else {'Unreadable'});Value='';Note='The provider returned an unexpected format. The discovered names are not a complete settings inventory.'}
+        } elseif (-not $found) {
+            [pscustomobject]@{Id=$space+'/';Label=$space+' settings provider';State='No rows reported';Value='';Note='The provider explicitly reported no rows. This does not prove that Fire OS has no other private preferences.'}
+        }
+    })
+}
+
+function Assert-ProjectivyPreferenceOperation($Operation) {
+    if ($Operation.Kind -cne 'ProjectivyPreference' -or $Operation.Name -cnotin @('projectivy/override','projectivy/boot') -or $Operation.ApkSha256 -cne (Get-LauncherDefinition 'projectivy').Sha256) {throw 'Unknown Projectivy preference operation.'}
+    foreach ($r in @($Operation.Before,$Operation.After)) {
+        if ($r.Id -cne $Operation.Name -or $r.Exists -isnot [bool] -or -not $r.Exists -or $r.Value -isnot [string] -or -not $r.Value.Trim() -or $r.Value.Length -gt 120 -or $r.Value -match '[\r\n\x00-\x1f]') {throw 'Invalid Projectivy preference value.'}
+    }
+    if ($Operation.Name -ceq 'projectivy/override' -and ($Operation.Before.Value -cnotin @('On','Off') -or $Operation.After.Value -cnotin @('On','Off'))) {throw 'Unknown Projectivy override state.'}
+    if ($Operation.Name -ceq 'projectivy/boot' -and $Operation.After.Value -cnotin @('Projectivy Launcher','Disabled','None','No action','Off')) {throw 'Unreviewed Projectivy boot target.'}
+}
+function Write-ProjectivyMenuDiagnostic($Identity,[string]$Reason) {
+    try {
+        $snapshot=$script:ProjectivyLastMenu
+        if ($null -eq $snapshot -or $snapshot.Identity.Id -cne $Identity.Id -or $snapshot.Identity.Fingerprint -cne $Identity.Fingerprint) {Write-TidyLog 'Projectivy menu: no fresh application-preferences hierarchy was captured.';return}
+        $texts=@(@(foreach ($node in @($snapshot.Doc.SelectNodes('//node'))) {
+            $resource=$node.GetAttribute('resource-id');$text=($node.GetAttribute('text') -replace '\s+',' ').Trim()
+            if ($text -and $node.GetAttribute('password') -cne 'true' -and ($node.GetAttribute('class') -notmatch 'EditText' -or $resource -match '/guidedactions_item_(?:title|description)$')) {if ($text.Length -gt 120) {$text=$text.Substring(0,120)};$text}
+        }) | Select-Object -Unique | Select-Object -First 32)
+        $trace=@();$traceVariable=Get-Variable ProjectivyNavigationTrace -Scope Script -ErrorAction SilentlyContinue
+        if ($null -ne $traceVariable) {$trace=@($traceVariable.Value)}
+        $actions=@(Get-ProjectivyMenuRows $snapshot.Doc)
+        $record=[pscustomobject]@{Schema=2;Identity=$Identity;CreatedUtc=[DateTime]::UtcNow.ToString('o');Foreground=$snapshot.Foreground;Reason=$Reason;VisibleText=$texts;VisibleActions=$actions;Navigation=$trace;Hierarchy=$snapshot.Doc.OuterXml}
+        Write-AtomicJson (Join-Path $script:DataRoot ('Diagnostics/Projectivy-menu-'+$Identity.Id+'.json')) $record
+        Write-TidyLog ('Projectivy menu screen: '+$snapshot.Foreground.Component)
+        Write-TidyLog ('Projectivy visible menu text: '+($texts -join ' | '))
+        Write-TidyLog ('Projectivy action rows: '+($actions -join ' | '))
+        if ($trace.Count) {Write-TidyLog ('Projectivy menu search: '+($trace -join ' | '))}
+    } catch {Write-TidyLog ('Projectivy menu diagnostics could not be saved: '+$_.Exception.Message)}
+}
+function Get-ProjectivyMenuRows($Doc) {
+    $count=0
+    return @(foreach ($list in @($Doc.SelectNodes('//node') | Where-Object {$_.GetAttribute('resource-id') -cmatch '^com\.spocky\.projengmenu:id/guidedactions_list2?$'})) {foreach ($row in @($list.SelectNodes('./node'))) {
+        $count++;if ($count -gt 24) {break}
+        $inside=@($row)+@($row.SelectNodes('.//node'));$texts=@(foreach ($node in $inside) {
+            if ($node.GetAttribute('password') -ceq 'true') {continue}
+            $resource=$node.GetAttribute('resource-id')
+            if ($resource -cnotmatch '^com\.spocky\.projengmenu:id/guidedactions_item_(?:title|description)$') {continue}
+            $value=($node.GetAttribute('text') -replace '\s+',' ').Trim();if (-not $value) {continue};if ($value.Length -gt 170) {$value=$value.Substring(0,170)}
+            $resource.Substring($resource.LastIndexOf('/')+1)+'="'+$value+'"'
+        })
+        $focus=if (@($inside | Where-Object {$_.GetAttribute('focused') -ceq 'true'}).Count) {'focused'} else {'unfocused'}
+        $states=@($inside | Where-Object {$_.GetAttribute('password') -cne 'true'} | ForEach-Object {Get-SetupNodeTexts $_} | Where-Object {$_ -cin @('on','off')} | Select-Object -Unique)
+        ($texts -join '; ')+' ['+$focus+'; '+$row.GetAttribute('class')+'; enabled='+$row.GetAttribute('enabled')+'; checkable='+$row.GetAttribute('checkable')+'; checked='+$row.GetAttribute('checked')+'; visible state='+($states -join '/')+']'
+    }})
+}
+function Add-ProjectivyNavigationTrace([string]$Message) {
+    if ($script:ProjectivyNavigationTrace.Count -lt 80) {$script:ProjectivyNavigationTrace+=@($Message)}
+}
+function Find-ProjectivyMenuControl($Identity,[string[]]$Names,[ValidateRange(1,32)][int]$MaxSteps=24) {
+    # A GuidedStep may reopen at a previously selected row. Search both ways;
+    # heading text is never clicked and arrows never toggle a preference.
+    $label=$Names[0];Add-ProjectivyNavigationTrace ('Find '+$label)
+    foreach ($direction in @('Up','Down')) {
+        $seen=@{};$steps=0
+        for ($i=0;$i -le $MaxSteps;$i++) {
+            $doc=Get-SetupHierarchy $Identity -Surface Projectivy
+            if ($i -eq 0 -and $direction -ceq 'Up') {Add-ProjectivyNavigationTrace ('Visible rows: '+((Get-ProjectivyMenuRows $doc) -join ' | '))}
+            $control=Find-SetupControl $doc $Names
+            if ($null -ne $control) {Add-ProjectivyNavigationTrace ($direction+' '+$steps+': found '+$label+' via '+$control.LabelNode.GetAttribute('resource-id'));return $control}
+            $bytes=[Text.Encoding]::UTF8.GetBytes($doc.OuterXml);$sha=[Security.Cryptography.SHA256]::Create()
+            try {$signature=[BitConverter]::ToString($sha.ComputeHash($bytes))} finally {$sha.Dispose()}
+            if ($seen.ContainsKey($signature)) {Add-ProjectivyNavigationTrace ($direction+' '+$steps+': end or repeated focus');break}
+            $seen[$signature]=$true
+            if ($i -eq $MaxSteps) {Add-ProjectivyNavigationTrace ($direction+' '+$steps+': search limit');break}
+            Assert-SetupReady $Identity;Send-TVButton $direction;$steps++
+        }
+    }
+    throw ('Projectivy did not expose an actionable '+$label+' after searching up and down. No preference was changed. See Activity for the menu and focus details.')
+}
+function Open-ProjectivyPreferences($Identity,[string]$Id) {
+    Assert-ExpectedDeviceIdentity $Identity;Assert-TidyWriteContinue
+    $script:ProjectivyLastMenu=$null;$script:ProjectivyNavigationTrace=@()
+    # In the supplied APK, Projectivy Launcher settings is the guidance title.
+    # General/Power are action rows in a scrolling list, not a fixed viewport.
+    $result=Invoke-TV 'am start -W -a android.intent.action.APPLICATION_PREFERENCES -n com.spocky.projengmenu/com.spocky.projengmenu.ui.guidedActions.activities.settings.AppSettingsActivity -f 0x10008000' -AllowFailure
+    if ($result.Code -ne 0 -or ($result.Out+' '+$result.Error) -match '(?i)(Error:|Exception|does not exist|unable to resolve)') {throw 'Projectivy did not open its settings activity.'}
+    $names=if ($Id -ceq 'projectivy/override') {@('Override current launcher',$script:ProjectivyOverrideDescription)} elseif ($Id -ceq 'projectivy/boot') {@('Autostart on boot')} else {throw 'Unknown Projectivy preference.'}
+    $page=if ($Id -ceq 'projectivy/override') {'General'} else {'Power'}
+    $doc=Get-SetupHierarchy $Identity -Surface Projectivy
+    if ($null -eq (Find-SetupControl $doc $names)) {
+        $control=Find-ProjectivyMenuControl $Identity @($page)
+        Invoke-SetupControl $control $Identity -Navigation -Surface Projectivy
+        Add-ProjectivyNavigationTrace ('Opened '+$page)
+    }
+    $target=Find-ProjectivyMenuControl $Identity $names
+    if ($null -eq $target) {throw ('Projectivy did not expose '+$names[0]+'. No preference was changed.')}
+    return [pscustomobject]@{Doc=(Get-SetupHierarchy $Identity -Surface Projectivy);Names=$names}
+}
+function Read-ProjectivyPreference($Identity,[string]$Id) {
+    try {
+    $page=Open-ProjectivyPreferences $Identity $Id
+    if ($Id -ceq 'projectivy/override') {
+        $value=Read-SetupToggle $page.Doc ([pscustomobject]@{Names=$page.Names})
+        return [pscustomobject]@{Record=[pscustomobject]@{Id=$Id;Exists=$true;Value=$value.Value};Control=$value.Control}
+    }
+    $control=Find-SetupControl $page.Doc $page.Names
+    $row=$control.Action;$values=@()
+    foreach ($n in @($row)+@($row.SelectNodes('.//node'))) {
+        $resource=$n.GetAttribute('resource-id');$text=($n.GetAttribute('text') -replace '[\uFFFC\uFE0E\uFE0F]','').Trim()
+        if ($resource -match '/(?:summary|guidedactions_item_description)$' -and $text -and $text -cnotin $page.Names) {$values+=@($text)}
+    }
+    $values=@($values | Select-Object -Unique)
+    if ($values.Count -ne 1) {throw 'Projectivy boot choice did not expose one readable summary. No boot preference was changed.'}
+    return [pscustomobject]@{Record=[pscustomobject]@{Id=$Id;Exists=$true;Value=$values[0]};Control=$control}
+    } catch {Write-ProjectivyMenuDiagnostic $Identity $_.Exception.Message;throw}
+}
+function Get-ProjectivyBootOffChoice($Identity,$Current) {
+    Invoke-SetupControl $Current.Control $Identity -Surface Projectivy
+    $doc=Get-SetupHierarchy $Identity -Surface Projectivy
+    $choices=@(foreach ($name in @('Disabled','None','No action','Off')) {$c=Find-SetupControl $doc @($name);if ($null -ne $c) {[pscustomobject]@{Name=$name;Control=$c}}})
+    if ($choices.Count -ne 1) {throw 'Projectivy did not expose one recognised boot-off choice. Nothing was selected.'}
+    Assert-ExpectedDeviceIdentity $Identity;Send-TVButton Back
+    return $choices[0].Name
+}
+function New-ProjectivyPreferencePlan($Identity,[switch]$Off) {
+    $ops=@();$definition=Get-LauncherDefinition 'projectivy'
+    foreach ($id in @('projectivy/override','projectivy/boot')) {
+        $now=Read-ProjectivyPreference $Identity $id
+        $after=if ($id -ceq 'projectivy/override') {if ($Off) {'Off'} else {'On'}} else {'Projectivy Launcher'}
+        if ($Off -and $id -ceq 'projectivy/boot') {
+            if ($now.Record.Value -cne 'Projectivy Launcher') {continue}
+            $after=Get-ProjectivyBootOffChoice $Identity $now
+        }
+        if ($now.Record.Value -ceq $after) {continue}
+        $label=if ($id -ceq 'projectivy/override') {'Projectivy Home override'} else {'Projectivy boot target'}
+        $op=[pscustomobject]@{Kind='ProjectivyPreference';Name=$id;Label=$label;ApkSha256=$definition.Sha256;Before=$now.Record;After=[pscustomobject]@{Id=$id;Exists=$true;Value=$after};Status='Pending';UndoStatus='';Error=''}
+        Assert-ProjectivyPreferenceOperation $op;$ops+=@($op)
+    }
+    return $ops
+}
+function Set-ProjectivyPreference($Operation,$Value,$Identity,[string]$ExpectedValue) {
+    Assert-ProjectivyPreferenceOperation $Operation
+    if (-not (Test-ScopedMatch $Value $Operation.Before) -and -not (Test-ScopedMatch $Value $Operation.After)) {throw 'The Projectivy target was not in this review.'}
+    Assert-SuppliedProjectivyInstalled $Identity $script:DataRoot
+    $now=Read-ProjectivyPreference $Identity $Operation.Name
+    if ($now.Record.Value -cne $ExpectedValue) {throw 'Projectivy changed outside the review. No preference was changed.'}
+    if ($now.Record.Value -ceq $Value.Value) {return}
+    Invoke-SetupControl $now.Control $Identity -Surface Projectivy
+    if ($Operation.Name -ceq 'projectivy/boot') {
+        $doc=Get-SetupHierarchy $Identity -Surface Projectivy
+        $choice=Find-SetupControl $doc @($Value.Value)
+        if ($null -eq $choice) {throw 'The reviewed Projectivy boot choice is not visible. Nothing was selected.'}
+        Invoke-SetupControl $choice $Identity -Surface Projectivy
+        $doc=Get-SetupHierarchy $Identity -Surface Projectivy
+        $ok=Find-SetupControl $doc @('OK')
+        if ($null -ne $ok -and $null -ne (Find-SetupControl $doc @('Autostart on boot'))) {
+            $selected=Find-SetupControl $doc @($Value.Value)
+            if ($null -ne $selected -and @(@($selected.Action)+@($selected.Action.SelectNodes('.//node')) | Where-Object {$_.GetAttribute('checked') -ceq 'true'}).Count) {Invoke-SetupControl $ok $Identity -Surface Projectivy}
+        }
+    }
+    $saved=Read-ProjectivyPreference $Identity $Operation.Name
+    if (-not (Test-ScopedMatch $saved.Record $Value)) {throw 'Projectivy did not retain the requested preference. The attempted change is in Undo.'}
+}
+function Confirm-ProjectivyHome($Identity,[ValidateRange(0,15)][int]$WaitSeconds=8) {
+    Assert-SuppliedProjectivyInstalled $Identity $script:DataRoot
+    Set-TidyProgress 'CheckingHomeButton'
+    Open-FireTVSettings $Identity
+    $before=Get-TVForegroundActivity
+    if ($before.State -cne 'Reported' -or $before.Package -cnotin @('com.amazon.tv.launcher','com.amazon.tv.settings','com.amazon.tv.settings.v2')) {throw 'An outside Settings screen was not confirmed. Home behaviour remains unverified.'}
+    Assert-ExpectedDeviceIdentity $Identity;Assert-TidyWriteContinue;Send-TVButton Home
+    $timer=[Diagnostics.Stopwatch]::StartNew();$after=$null
+    do {
+        Assert-ExpectedDeviceIdentity $Identity
+        if ($script:CancelRequested) {throw 'Home verification stopped. Saved settings remain in Undo.'}
+        $after=Get-TVForegroundActivity
+        if ($after.State -ceq 'Reported' -and $after.Component -cmatch '^com\.spocky\.projengmenu/(?:com\.spocky\.projengmenu)?\.ui\.home\.MainActivity$') {break}
+        if ($timer.Elapsed.TotalSeconds -ge $WaitSeconds) {break}
+        Update-TidyUI;[Threading.Thread]::Sleep(150)
+    } while ($true)
+    $confirmed=($null -ne $after -and $after.State -ceq 'Reported' -and $after.Component -cmatch '^com\.spocky\.projengmenu/(?:com\.spocky\.projengmenu)?\.ui\.home\.MainActivity$')
+    $result=[pscustomobject]@{Identity=$Identity;CheckedUtc=[DateTime]::UtcNow.ToString('o');HomeConfirmed=$confirmed;Before=$before;After=$after;ElapsedSeconds=$timer.Elapsed.TotalSeconds}
+    $script:ProjectivyHomeObservation=$result
+    Write-AtomicJson (Join-Path $script:DataRoot ('Diagnostics/Projectivy-Home-'+$Identity.Id+'.json')) $result
+    Write-TidyLog ('Home button observation: '+$(if ($confirmed) {'Projectivy launcher confirmed'} else {'not confirmed'})+' | '+$after.Component)
+    return $result
+}

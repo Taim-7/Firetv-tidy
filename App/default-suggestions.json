@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "reviewed_date": "2026-10-28",
+  "label": "Version-specific telemetry suggestions",
+  "packages": [
+    "com.amazon.device.logmanager",
+    "com.amazon.device.telemetry.emitter",
+    "com.amazon.metrics.api",
+    "com.amazon.minerva.client.api",
+    "com.amazon.perfcollection",
+    "com.amazon.tv.developer.dataservice",
+    "com.amazon.tv.fw.metrics",
+    "com.amazon.tv.perfcollection",
+    "com.amazon.wirelessmetrics.service"
+  ],
+  "notes": [
+    "These optional telemetry entries depend on the Android API level. Check each suggestion before applying it. Live protection and firmware restrictions take priority."
+  ],
+  "minimum_sdk": {
+    "com.amazon.device.logmanager": 25,
+    "com.amazon.device.telemetry.emitter": 30,
+    "com.amazon.metrics.api": 25,
+    "com.amazon.minerva.client.api": 25,
+    "com.amazon.perfcollection": 25,
+    "com.amazon.tv.perfcollection": 25,
+    "com.amazon.tv.developer.dataservice": 25,
+    "com.amazon.tv.fw.metrics": 25,
+    "com.amazon.wirelessmetrics.service": 25
+  }
+}

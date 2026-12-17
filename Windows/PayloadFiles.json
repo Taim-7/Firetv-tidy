@@ -1,0 +1,30 @@
+{
+  "Schema": 1,
+  "Files": [
+    "App/AdBlocking.ps1",
+    "App/AdBlockingPanel.ps1",
+    "App/AppSetup.ps1",
+    "App/AutoSetup.ps1",
+    "App/AutoSetupPanel.ps1",
+    "App/DeviceReview.ps1",
+    "App/Discovery.ps1",
+    "App/Engine.ps1",
+    "App/FireTV-Tidy.ps1",
+    "App/InterfacePanel.ps1",
+    "App/Inventory.ps1",
+    "App/InventoryPanel.ps1",
+    "App/LauncherPanel.ps1",
+    "App/Launchers.ps1",
+    "App/Maintenance.ps1",
+    "App/MaintenancePanel.ps1",
+    "App/Provisioning.ps1",
+    "App/RequestedApps.ps1",
+    "App/RequestedAppsPanel.ps1",
+    "App/catalogue.json",
+    "App/default-suggestions.json",
+    "App/requested-apps.json",
+    "App/suggestion-groups.json",
+    "Licences/CleanYourTV-MIT.txt",
+    "Licences/TV-Detox-MIT.txt"
+  ]
+}

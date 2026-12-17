@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "apps": [
+    {
+      "id": "luna",
+      "label": "Amazon Luna",
+      "packages": [
+        "com.amazon.spiderpork"
+      ],
+      "note": "Stops Luna/cloud gaming and the Game Hub where allowed. Game tiles or dedicated remote shortcuts can remain."
+    },
+    {
+      "id": "what-to-watch",
+      "label": "What Should I Watch",
+      "packages": [
+        "com.amazon.vizzini.ftvcds"
+      ],
+      "note": "Disabling stops this Alexa recommendation shortcut; it can affect related voice recommendations. Core Alexa and Home remain separate. Fire OS can still refuse the operation. Other variants need installed-name verification."
+    },
+    {
+      "id": "airplay",
+      "label": "Apple AirPlay",
+      "packages": [
+        "com.apple.airplay.amazon.airplay"
+      ],
+      "note": "Stops this AirPlay receiver and can remove related HomeKit/casting access. HDMI and tuner components are separate."
+    },
+    {
+      "id": "prime-video",
+      "label": "Prime Video",
+      "packages": [
+        "com.amazon.firebat",
+        "com.amazon.avod",
+        "com.amazon.amazonvideo.livingroom",
+        "com.amazon.avod.thirdpartyclient"
+      ],
+      "note": "Stops the selected Prime Video app. Prime playback, its remote shortcut and linked video launches can stop. This does not cancel a subscription or remove generic DRM/account services."
+    },
+    {
+      "id": "freeview",
+      "label": "Freeview Programme Guide / Play",
+      "packages": [
+        "uk.co.freeview.explore",
+        "uk.co.freeview.onnow",
+        "com.mediatek.tv.freeviewplay",
+        "uk.co.freeview.android"
+      ],
+      "note": "Disables the identified Freeview guide/frontend. Guide, catch-up browsing and linked players can stop. Different TV variants are identified from their installed APK names during scanning. Core tuner, channel scan, conditional access and TV input components stay protected."
+    },
+    {
+      "id": "live-shopping",
+      "label": "Amazon Live Shopping",
+      "packages": [
+        "com.amazon.shoptv.firetv.client",
+        "com.amazon.shoptv.client"
+      ],
+      "note": "Stops the installed Amazon TV shopping app/helper and related shopping links. It does not remove every promotion from Home."
+    },
+    {
+      "id": "alexa-shopping",
+      "label": "Alexa Shopping",
+      "packages": [
+        "com.amazon.alexashopping"
+      ],
+      "note": "Stops this separate Alexa shopping component where Fire OS permits it. Voice shopping and purchase-related prompts can stop. Its dependencies can vary by build; core Alexa, account services and payments libraries are not included."
+    },
+    {
+      "id": "game-center",
+      "label": "Amazon Game Center",
+      "packages": [
+        "com.amazon.gamehub"
+      ],
+      "note": "Stops the Game Center / Game Hub frontend. Games browsing and related Luna links can stop. This is separate from installed games and the Luna client."
+    },
+    {
+      "id": "imdb",
+      "label": "IMDb",
+      "packages": [
+        "com.imdb.livingroom.firetv"
+      ],
+      "note": "Stops this IMDb app frontend and links that open it. It does not remove video DRM, Prime Video account services or generic playback components."
+    },
+    {
+      "id": "imdb-tv",
+      "label": "IMDb TV / Freevee",
+      "packages": [
+        "com.amazon.imdb.tv.android.app"
+      ],
+      "note": "Stops the IMDb TV / Freevee app or stub where installed. Freevee links and related free-video access can stop. Later builds can move this content into Prime Video."
+    },
+    {
+      "id": "news",
+      "label": "News / Fire TV Channels",
+      "packages": [
+        "com.amazon.hedwig"
+      ],
+      "note": "Stops News by Fire TV or Fire TV Channels, depending on this build. Access to its news and free channels can stop. Core tuner, channel scanning and TV input bridges stay separate."
+    },
+    {
+      "id": "amazon-music",
+      "label": "Amazon Music",
+      "packages": [
+        "com.amazon.bueller.music"
+      ],
+      "note": "Keep this unwanted app off where Fire OS permits. Music playback and its shortcuts stop. Updates and remote shortcuts can restore it."
+    },
+    {
+      "id": "amazon-photos",
+      "label": "Amazon Photos",
+      "packages": [
+        "com.amazon.bueller.photos"
+      ],
+      "note": "Keep this unwanted photo app off. Photo viewing stops; the separate screensaver stays protected."
+    },
+    {
+      "id": "netflix",
+      "label": "Netflix",
+      "packages": [
+        "com.netflix.ninja",
+        "com.netflix.mediaclient"
+      ],
+      "note": "Disabling Netflix stops playback on this device. Its remote shortcut can restore it. This does not cancel a subscription."
+    }
+  ],
+  "checked": "2026-10-24",
+  "evidence": {
+    "scope": "The installed package must match a known variant. Live device protection takes priority.",
+    "luna": "Official Amazon-hosted APK binary manifest: com.amazon.spiderpork / com.amazon.spiderpork.activities.MainActivity; inspected 22 October 2026, SHA-256 247846138ad81eae0e28567d9b9b21702c18e6e4672d537a79e1dee45b0b54e1. Game Hub is a separate related frontend.",
+    "airplay": "CleanYourTV first-hand Insignia NS55F301NA25 and AFTTIFF43 example profiles list com.apple.airplay.amazon.airplay.",
+    "freeview": "Everyone TV's official Google Play entries identify Explore Freeview Play (uk.co.freeview.explore) and On Now - TV Guide (uk.co.freeview.onnow). The MediaTek integration variant appears in first-hand CleanYourTV TV profiles. Live presence is required. No blanket uk.co.freeview.* rule is used; tifbridge/systemdistributor/fvpconfigauth/mdsclient and core TV input components stay protected. Everyone TV also publishes the mobile Freeview frontend as uk.co.freeview.android. Vewd/other TV variants need an installed application or dedicated launcher label match; a package-name hint is not enough.",
+    "freeview_urls": [
+      "https://play.google.com/store/apps/details?id=uk.co.freeview.explore",
+      "https://play.google.com/store/apps/details?id=uk.co.freeview.onnow",
+      "https://play.google.com/store/apps/details?id=uk.co.freeview.android"
+    ]
+  }
+}

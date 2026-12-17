@@ -1,0 +1,3216 @@
+{
+  "schema": 1,
+  "version": "2.10.0",
+  "reviewed_date": "2026-10-23",
+  "packages": [
+    {
+      "package": "amazon.fireos",
+      "label": "Fire OS framework",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "Amazon operating-system framework. Keep it for Fire OS functions.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "amazon.jackson19",
+      "label": "Amazon Jackson19 component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "android",
+      "label": "Android framework",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "The Android framework. Removing it breaks the operating system.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "android.amazon.perm",
+      "label": "Amazon system permissions",
+      "decision": "Protected",
+      "category": "Security and accounts",
+      "description": "Defines Amazon system permissions. Keep it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.aajtak.firetv",
+      "label": "Aaj Tak",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Aaj Tak. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.adultswim.firetv",
+      "label": "Adult Swim",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Adult Swim. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.alexa.alexasongquizwrapper",
+      "label": "Alexa Song Quiz",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Song Quiz app wrapper. Keep it if you use that game.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.aca",
+      "label": "Alexa hints and cues",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Alexa hint providers. Source notes report different behaviour between builds; some restore it at startup.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.acos.providers.UnifiedSettingsProvider",
+      "label": "Amazon unified settings provider",
+      "decision": "Protected",
+      "category": "Settings and storage",
+      "description": "Stores settings used by Amazon components. Keep it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.adep",
+      "label": "Amazon package verification",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Package security checks.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.aiondec",
+      "label": "Alexa skill connections",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Alexa skill connection support. Disabling may affect skills and integrations even when basic voice search still works.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.ale",
+      "label": "Amazon ALE component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.alexa.datastore.app",
+      "label": "Alexa data store",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared Alexa state used by voice and companion features.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.alexa.externalmediaplayer.fireos",
+      "label": "Alexa external music playback",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Alexa integration for media services. Voice search core stays protected, but Alexa music playback may stop.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.alexadirectivebrokerservice",
+      "label": "Alexa directive broker",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared Alexa instructions used by voice and companion features.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.alexamediaplayer.runtime.ftv",
+      "label": "Alexa media player runtime",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Alexa media playback runtime. Disabling may stop music and playback features reached through Alexa.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.alexashopping",
+      "label": "Alexa Shopping",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Stops this separate Alexa shopping component where Fire OS permits it. Voice shopping and purchase-related prompts can stop. Its dependencies can vary by build; core Alexa, account services and payments libraries are not included.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.alta.h2clientservice",
+      "label": "Amazon H2 client",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.amazonvideo.livingroom",
+      "label": "Prime Video",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "Prime Video Android TV variant. Disabling stops this app and its linked playback.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.android.marketplace",
+      "label": "Amazon marketplace support",
+      "decision": "Protected",
+      "category": "Appstore and installation",
+      "description": "Amazon marketplace support. Keep it for app purchasing and installation.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.android.service.networkmonitor",
+      "label": "Amazon network monitor",
+      "decision": "Protected",
+      "category": "Network and pairing",
+      "description": "Monitors network connectivity. Keep it for connection handling.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.appaccesskeyprovider",
+      "label": "Amazon app access provider",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.application.compatibility.enforcer",
+      "label": "Amazon app compatibility service",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.application.compatibility.enforcer.sdk.library",
+      "label": "App compatibility library",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.aria",
+      "label": "Alexa voice interface",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Core Alexa voice interface.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.assetsync.service",
+      "label": "Amazon asset sync",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.audiohome",
+      "label": "Alexa Home Theatre",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Echo and Fire TV Home Theatre audio integration. Keep it on if your Echo speakers provide TV sound.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.audiolatencymeasurer",
+      "label": "Audio latency measurement",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "May support audio synchronisation. The benefit of disabling it is uncertain.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.autopairservice",
+      "label": "Amazon automatic pairing",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.avl.ftv",
+      "label": "Amazon AVL TV component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.avod",
+      "label": "Prime Video",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "Prime Video variant. Disabling stops this video app, not its subscription.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.avod.thirdpartyclient",
+      "label": "Prime Video",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "Prime Video Android app variant. Disabling stops this app and its remote/linked playback.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.awvflingreceiver",
+      "label": "Amazon Fling receiver",
+      "decision": "Optional",
+      "category": "Casting",
+      "description": "Receives compatible phone-to-TV playback requests. Disable only if you never use this casting route.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.bluetoothinternals",
+      "label": "Amazon Bluetooth internals",
+      "decision": "Protected",
+      "category": "Network and pairing",
+      "description": "Supports Bluetooth devices, including remotes. Keep it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.bueller.music",
+      "label": "Amazon Music",
+      "decision": "Suggested",
+      "category": "Amazon apps",
+      "description": "Updates or remote shortcuts may restore this app. Monitoring requires Media app watch. Disabling stops Music playback.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.bueller.notification",
+      "label": "Amazon notification support",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.bueller.photos",
+      "label": "Amazon Photos",
+      "decision": "Suggested",
+      "category": "Amazon apps",
+      "description": "Updates or remote shortcuts may restore this app. Monitoring requires Media app watch. Disabling stops photo viewing; the separate screensaver stays protected.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.cardinal",
+      "label": "Alexa interface",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Used by Alexa voice screens and related core features.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.cast.sink",
+      "label": "Display mirroring receiver",
+      "decision": "Optional",
+      "category": "Casting",
+      "description": "Miracast and display mirroring receiver. Disabling stops mirroring; this stays unticked by default.",
+      "sources": [
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.ceviche",
+      "label": "Amazon collection pipeline",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Data collection pipeline described by the source lists. Its role can differ by build, so review it before selecting.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.client.metrics",
+      "label": "Amazon client metrics",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Reported as protected on some Fire OS 6 and 7 builds. Optional; a refusal is expected on those builds.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.client.metrics.api",
+      "label": "Amazon client metrics API",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Client metrics collection interface reported disabled on the supplied builds. Some firmware may refuse it.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.cloud9",
+      "label": "Amazon Silk browser",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "Silk browser. Disable only if you do not browse, use web sign-ins or open web links on the TV.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.communication.discovery",
+      "label": "Communication discovery",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.connectivitycontroller",
+      "label": "Amazon connection controller",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.connectivitydiag",
+      "label": "Amazon connection diagnostics",
+      "decision": "Protected",
+      "category": "Network and pairing",
+      "description": "Supports connection diagnostics. This tool keeps network support available.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.cpl",
+      "label": "Amazon CPL component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.csm.htmlruntime",
+      "label": "Amazon HTML runtime",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared Amazon web-app runtime. It may support more than an unused app.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dcp",
+      "label": "Amazon DCP service",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.dcp.contracts.framework.library",
+      "label": "DCP framework contracts",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.dcp.contracts.library",
+      "label": "DCP contracts library",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.blepa",
+      "label": "Amazon Bluetooth LE component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.bluetoothkeymaplib",
+      "label": "Bluetooth button mapping library",
+      "decision": "Protected",
+      "category": "Remote and input",
+      "description": "Maps Bluetooth input buttons. Keep it for remote input.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.bluetoothpa",
+      "label": "Amazon Bluetooth support",
+      "decision": "Protected",
+      "category": "Network and pairing",
+      "description": "Amazon Bluetooth support. Keep it for paired devices and the remote.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.crashmanager",
+      "label": "Device crash reporting",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Crash reporting. Often protected by Fire OS; disabling reduces useful fault reports too.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.device.details",
+      "label": "Amazon device details",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.logmanager",
+      "label": "Device log manager",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Device diagnostic log management. Part of your expanded telemetry defaults on API 25 or newer. Disabling can reduce logs needed to diagnose TV faults. Fire OS often protects this package; a refusal leaves it unchanged.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.device.messaging",
+      "label": "Amazon device messaging",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.messaging.sdk.internal.library",
+      "label": "Device messaging internal library",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.messaging.sdk.library",
+      "label": "Device messaging library",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.metrics",
+      "label": "Amazon device metrics",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Device diagnostics. Multiple supplied notes say Fire OS protects this package. The tool does not bypass that protection.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.device.rdmapplication",
+      "label": "Amazon RDM component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.sale.service",
+      "label": "Amazon sale promotions",
+      "decision": "Suggested",
+      "category": "Advertising",
+      "description": "Sale and deal campaign service, according to the supplied Fire OS 6 list. Effects can differ on other builds.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.amazon.device.settings",
+      "label": "Amazon device settings service",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.settings.sdk.internal.library",
+      "label": "Device settings internal library",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.device.software.ota",
+      "label": "Device firmware updates",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Firmware and security updates stay on.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.device.software.ota.override",
+      "label": "Firmware update override",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Part of the system update route. Leave it on.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.device.sync",
+      "label": "Amazon device sync",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Account and device synchronisation.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.device.sync.sdk.internal",
+      "label": "Amazon internal sync SDK",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared account and device synchronisation.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.device.telemetry.emitter",
+      "label": "Telemetry emitter",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Additional telemetry component reported in Fire OS 8 lists. The expanded default applies only on Android 11 / API 30 or newer. Its presence does not show how much data it sends; a speed improvement is not promised.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023"
+      ]
+    },
+    {
+      "package": "com.amazon.device_remote_config_sync_service",
+      "label": "Remote configuration sync",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared device configuration. Its name alone does not make it disposable.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dialservice",
+      "label": "DIAL casting receiver",
+      "decision": "Optional",
+      "category": "Casting",
+      "description": "DIAL discovery and app launching from phones. Disabling may stop YouTube, Netflix or other phone-to-TV controls.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.diode",
+      "label": "Device analysis service",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "On-device diagnostics and analysis, according to the Fire OS 6 notes. Often protected by Fire OS.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dp.logger",
+      "label": "Amazon diagnostic logger",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Diagnostic event logger reported disabled on the supplied devices. Diagnostic reporting from other apps may continue.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.dpcclient",
+      "label": "Amazon device policy client",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Device policy and management; not ordinary advertising.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dummy.alarmclock",
+      "label": "com.amazon.dummy.alarmclock",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dummy.calendar",
+      "label": "com.amazon.dummy.calendar",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dummy.contacts",
+      "label": "com.amazon.dummy.contacts",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dummy.gallery",
+      "label": "com.amazon.dummy.gallery",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dummy.music",
+      "label": "com.amazon.dummy.music",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.dummy.settings",
+      "label": "com.amazon.dummy.settings",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.firebat",
+      "label": "Prime Video",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "Prime Video Fire TV app/stub. Disabling stops Prime playback and linked launches; subscription/account/DRM services are separate.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.firehomestarter",
+      "label": "Fire TV Home starter",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Starts the Fire TV home screen.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.fireinputdevices",
+      "label": "Amazon input device support",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.fireos.cirruscloud",
+      "label": "Fire OS cloud component",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared Fire OS component with uncertain dependencies.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.firerestapiframework",
+      "label": "Amazon Fire REST framework",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.firetv.androidskillconnectioncapability",
+      "label": "Alexa skill connection capability",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Fire OS 8 Alexa skill and event integration. Disable only if you do not use related Alexa features.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023"
+      ]
+    },
+    {
+      "package": "com.amazon.firetv.youtube",
+      "label": "YouTube for Fire TV",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "YouTube for Fire TV. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.franktvinput",
+      "label": "Fire TV input integration",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Can connect Live TV and channel input features; protected across models.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.ftv.profilepicker",
+      "label": "Fire TV profile picker",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.ftv.screensaver",
+      "label": "Fire TV screensaver",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Keeps idle-screen protection available, including for OLED panels.",
+      "sources": [
+        "amazon-fire-tv-afttiff43"
+      ]
+    },
+    {
+      "package": "com.amazon.ftv.xpicker",
+      "label": "Fire TV XPicker component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.ftvads.deeplinking",
+      "label": "Advert deep-link helper",
+      "decision": "Optional",
+      "category": "Advertising",
+      "description": "Handles links from adverts. Some Fire TV builds protect it; the tool will report a refusal rather than bypass it.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.ftvspatial",
+      "label": "Presence and location sensing",
+      "decision": "Optional",
+      "category": "Features",
+      "description": "Presence and indoor-location sensing described in the Fire OS 8 list. Disabling may affect presence-related features.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023"
+      ]
+    },
+    {
+      "package": "com.amazon.gamehub",
+      "label": "Amazon Game Center",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "Stops the Game Center / Game Hub frontend. Games browsing and related Luna links can stop. This is separate from installed games and the Luna client.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.gloria.graphiq",
+      "label": "Amazon Graphiq component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.hedwig",
+      "label": "News / Fire TV Channels",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "Stops News by Fire TV or Fire TV Channels, depending on this build. Access to its news and free channels can stop. Core tuner, channel scanning and TV input bridges stay separate.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.hybridadidservice",
+      "label": "Advertising ID service",
+      "decision": "Optional",
+      "category": "Advertising",
+      "description": "Advertising identifier service. Some apps may expect its API. A persistent or system flag keeps it on.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.identity.auth.device.authorization",
+      "label": "Amazon device authorisation",
+      "decision": "Protected",
+      "category": "Security and accounts",
+      "description": "Supports Amazon device authorisation. Keep it for sign-in and account functions.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.imdb.tv.android.app",
+      "label": "IMDb TV / Freevee",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "Stops the IMDb TV / Freevee app or stub where installed. Freevee links and related free-video access can stop. Later builds can move this content into Prime Video.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.amazon.imp",
+      "label": "Amazon account support",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared account support.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.katoch",
+      "label": "Amazon Katoch component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.kindleautomatictimezone",
+      "label": "Amazon automatic time-zone component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.kor.demo",
+      "label": "Amazon KOR demo component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.kso.blackbird",
+      "label": "Amazon ad bidding",
+      "decision": "Suggested",
+      "category": "Advertising",
+      "description": "Ad bidding and synchronisation helper reported in some Fire TV package lists. Disabling may reduce this helper's activity; home-screen adverts can remain.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.livedeviceservice",
+      "label": "Live device reporting",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Listed as telemetry in the package catalogue. Its exact role is not independently documented. Leave it on if you use this feature.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.logan",
+      "label": "VoiceView accessibility",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Fire TV accessibility support. It is not an ordinary log uploader.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.malcolm",
+      "label": "Amazon Malcolm component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.media.recommendations",
+      "label": "Media recommendations",
+      "decision": "Optional",
+      "category": "Advertising",
+      "description": "Content recommendation helper. Switching it off can remove useful recommendations too; the main home feed can remain.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.metrics.api",
+      "label": "Amazon metrics API",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Metrics component reported in the Fire OS 6 list. Disabling affects reporting; a speed improvement is not guaranteed.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.amazon.minerva.client.api",
+      "label": "Minerva client API",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Minerva client metrics API. Included in your expanded telemetry defaults on API 25 or newer. Some Fire OS builds protect it; other apps may still send their own reports. Restore it if an app feature stops working.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.minitv.android.app",
+      "label": "Amazon miniTV",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "miniTV content app or stub. Disable only if unused.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.naatyam",
+      "label": "Amazon Naatyam",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-lite-2020",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.neo.minerva",
+      "label": "Minerva metrics",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Amazon telemetry pipeline. Reported disabled on the supplied Fire OS 7 and 8 builds.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.neo.minerva.logcat",
+      "label": "Minerva log reporting",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Minerva diagnostic log reporting. Disabling can reduce diagnostic uploads.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.neodelegate",
+      "label": "Amazon delegate service",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Unclear shared system role; leave it on.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.neopactservice",
+      "label": "Amazon PACT service",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Unclear shared system role; leave it on.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.net.smartconnect",
+      "label": "Amazon Smart Connect",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.ods.kindleconnect",
+      "label": "Echo and tablet TV handoff",
+      "decision": "Optional",
+      "category": "Features",
+      "description": "Show-on-Fire-TV integration from Echo or Fire tablets. Keep it on if you use that handoff.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.perfc",
+      "label": "Performance reporting helper",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Performance reporting helper listed on some Fire TV builds. Its exact role can vary by firmware.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.perfcollection",
+      "label": "Performance data collection",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Amazon performance diagnostics. Disabling stops this collection component where Fire OS permits it.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.platform.fdra",
+      "label": "Amazon package allowlisting",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "System package security.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.platform.fdrw",
+      "label": "Amazon platform component",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Platform and provisioning role; leave it on.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.prism.android.service",
+      "label": "Fire TV profiles",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "User profile selection and state.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.privacypassservice",
+      "label": "Privacy pass tokens",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Privacy-related token support. The name does not establish it as removable tracking.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.providers",
+      "label": "Amazon content providers",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.providers.contentsupport",
+      "label": "Content support provider",
+      "decision": "Optional",
+      "category": "Advertising",
+      "description": "Supports recommendation content in some Fire TV package lists. Optional because other Amazon screens may use it.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.providers.tv",
+      "label": "Amazon TV content provider",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.recess",
+      "label": "Amazon shared system component",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Unclear shared system role; leave it on.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.rialto.cordova.webapp.webapp855cc15add08457a8a1fe62312eab585",
+      "label": "Amazon hosted web app",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.amazon.rtcsessioncontroller",
+      "label": "Alexa calling sessions",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Alexa calling and Drop In session control. Keep it on if you use calls, cameras or Drop In.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.securitysyncclient",
+      "label": "Security sync client",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Security and account state synchronisation.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.sharingservice.android.client.proxy",
+      "label": "Amazon sharing-service proxy",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.shoptv.client",
+      "label": "Amazon Live Shopping",
+      "decision": "Suggested",
+      "category": "Advertising",
+      "description": "Stops the installed Amazon TV shopping app/helper and related shopping links. It does not remove every promotion from Home.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.shoptv.firetv.client",
+      "label": "Amazon Live Shopping",
+      "decision": "Suggested",
+      "category": "Advertising",
+      "description": "Stops the installed Amazon TV shopping app/helper and related shopping links. It does not remove every promotion from Home.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.smarthomemapviewapp",
+      "label": "Smart home dashboard",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Smart-home cameras, lights and device dashboard. Disable only if you do not use that dashboard.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023"
+      ]
+    },
+    {
+      "package": "com.amazon.sneakpeek",
+      "label": "Sponsored previews",
+      "decision": "Suggested",
+      "category": "Advertising",
+      "description": "Sponsored Sneak Peek previews. Disabling can stop this preview component, but does not remove the launcher's own advertising feed.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.spiderpork",
+      "label": "Amazon Luna",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "Amazon cloud-gaming client, identified by its app activity and official app package. Disable if Luna is unwanted.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.spotify.mediabrowserservice",
+      "label": "Spotify through Alexa",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Spotify integration for Alexa; separate from the full Spotify app. Disabling can affect voice-controlled Spotify playback.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023"
+      ]
+    },
+    {
+      "package": "com.amazon.ssdpservice",
+      "label": "Amazon SSDP discovery",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.ssm",
+      "label": "Amazon SSM component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.ssmsys",
+      "label": "Amazon SSM system component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.storm.lightning.services",
+      "label": "Fire TV companion services",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.storm.lightning.tutorial",
+      "label": "Fire TV remote app tutorial",
+      "decision": "Suggested",
+      "category": "Tutorials",
+      "description": "Remote and companion-app walkthrough. Some builds turn this back on at startup.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.sync.provider.ipc",
+      "label": "Sync IPC provider",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared synchronisation provider.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.sync.service",
+      "label": "Amazon sync service",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared account synchronisation.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.systemnotices",
+      "label": "System notices",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Can carry useful device notices, not just promotions.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tahoe",
+      "label": "Amazon Kids",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "Kids and FreeTime features. Keep this on if anyone uses a child profile or related controls.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tcomm",
+      "label": "Alexa communication core",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared communications and voice integration.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tcomm.client",
+      "label": "Alexa communication client",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared communications and voice integration.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tcomm.jackson",
+      "label": "Alexa communication helper",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared communications and voice integration.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tifobserver",
+      "label": "TV input observer",
+      "decision": "Protected",
+      "category": "TV and playback",
+      "description": "Monitors TV input integration. Keep it for TV/input support.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tigris",
+      "label": "Amazon Appstore interface",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Appstore interface on supported Fire TV builds.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tmm.tutorial",
+      "label": "Remote tutorial",
+      "decision": "Suggested",
+      "category": "Tutorials",
+      "description": "On-screen remote tutorial. Leave it on if you still need the walkthrough.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.acr",
+      "label": "Viewing recognition (ACR)",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Automatic Content Recognition on supported Fire TV televisions. Disabling may stop this package's viewing recognition; also turn off the matching privacy option using the TV menu.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.alexaalerts",
+      "label": "Alexa alarms and timers",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Alexa alarms, timers and reminders. Keep it on if you use them. Some builds turn it back on at startup.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.alexanotifications",
+      "label": "Alexa notifications",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Alexa notification features. Keep it on if you use them. Some builds turn it back on at startup.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.arc",
+      "label": "Fire TV ARC component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.consents",
+      "label": "Privacy consent screens",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Privacy choices and consent handling.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.csapp",
+      "label": "com.amazon.tv.csapp",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.democontent.provider",
+      "label": "Retail demo content",
+      "decision": "Optional",
+      "category": "Tutorials",
+      "description": "Retail demo content on some televisions. The input-hardware and persistent checks can still block it on your model.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.developer.dataservice",
+      "label": "Content personalisation service",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Content personalisation data for third-party apps, according to the reviewed Fire TV lists. Included in your expanded telemetry defaults on API 25 or newer. Disabling may affect recommendations and personalised content.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.devicecontrol",
+      "label": "Fire TV device control",
+      "decision": "Protected",
+      "category": "Remote and input",
+      "description": "Supports device controls. Keep it for remote and attached-device functions.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.devicecontrolsettings",
+      "label": "Device control settings",
+      "decision": "Protected",
+      "category": "Remote and input",
+      "description": "Settings for device controls. Keep it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.earlyaccess",
+      "label": "Early access programme",
+      "decision": "Optional",
+      "category": "Tutorials",
+      "description": "Preview programme stub, according to the supplied Fire OS 8 list. Leave it on if you use preview features.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.easyupgrade",
+      "label": "Fire TV upgrade promotions",
+      "decision": "Suggested",
+      "category": "Advertising",
+      "description": "Promotions suggesting a newer Fire TV. This is separate from the firmware updater, which stays protected.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.ffsprovisioneeclient",
+      "label": "Frustration-free provisioning client",
+      "decision": "Optional",
+      "category": "Features",
+      "description": "Amazon device provisioning support. Disable only if you do not use this setup feature.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.forcedotaupdater.v2",
+      "label": "Fire TV firmware updater",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Firmware and security updates stay on.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.ftvambient",
+      "label": "Ambient Experience",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Part of idle-screen behaviour on supported models; protected to preserve display protection.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2023"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.fw.metrics",
+      "label": "Fire TV framework metrics",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Framework usage and diagnostic metrics. Disabling reduces this component's reporting.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.ime",
+      "label": "Fire TV keyboard",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Text input using the remote.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.intentsupport",
+      "label": "Fire TV intent support",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.keypolicymanager",
+      "label": "Remote button policy manager",
+      "decision": "Protected",
+      "category": "Remote and input",
+      "description": "Handles input policy. Keep it for remote buttons.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.launcher",
+      "label": "Amazon Home",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Current Fire TV home screen. Never disabled or replaced by this tool.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.legal.notices",
+      "label": "Legal notices",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Part of system notices and setup flows.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.legal.notices.overlay.localisation.common",
+      "label": "Legal notice language resources",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Resources used by system setup and notices.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.legalresources",
+      "label": "Legal notice resources",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Resources used by system setup and notices.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.livetv",
+      "label": "Live TV and channel guide",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Protects live channels, guide and television input features across models.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.localgallery",
+      "label": "Local photo gallery",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "Local photo viewer on some Fire TVs. Disable only if you do not view photos or USB pictures through it.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.matter",
+      "label": "Matter casting",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Matter casting; different from the smart-home controller.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.mattercohost",
+      "label": "Matter smart-home controller",
+      "decision": "Optional",
+      "category": "Features",
+      "description": "Matter smart-home control, according to the source notes. This is different from Matter casting. Keep it if you use smart-home integrations.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.notificationcenter",
+      "label": "Notification centre",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shows device and app notices; not just adverts.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.oobe",
+      "label": "First-run setup",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Needed for device setup and factory reset recovery.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.ooberesource",
+      "label": "First-run setup resources",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Needed by setup and recovery screens.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.ottssocompanionapp",
+      "label": "Amazon app single sign-on",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared app sign-in helper.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.ottssolib",
+      "label": "TV single sign-on library",
+      "decision": "Protected",
+      "category": "Security and accounts",
+      "description": "Shared single sign-on library for TV applications. Keep it for account support.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.parentalcontrols",
+      "label": "Fire TV parental controls",
+      "decision": "Protected",
+      "category": "Security and accounts",
+      "description": "Controls PIN and child restrictions. Keep it installed even when not currently used.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.perfcollection",
+      "label": "Fire TV performance data collection",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Fire TV performance and diagnostic data collector, reported disabled on a Fire OS 6 device. Separate from com.amazon.perfcollection; only the exact installed package is selected. The expanded default applies on API 25 or newer. Disabling can reduce diagnostic reports; it does not guarantee faster playback.",
+      "sources": [
+        "First-hand mantis / Fire OS 6 device report, CleanYourTV issue 577 (21 October 2026)",
+        "https://github.com/Gathin23/cleanyourtv/issues/577"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.quicksettings",
+      "label": "Fire TV quick settings",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "TV settings and input controls.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.releasenotes",
+      "label": "What's new notices",
+      "decision": "Suggested",
+      "category": "Tutorials",
+      "description": "Release-note screens. Disabling hides these notices; the separate firmware updater stays on.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.resolutioncycler",
+      "label": "Fire TV resolution switching",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.routing",
+      "label": "Fire TV routing support",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.sc",
+      "label": "Fire TV SC component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.settings.core",
+      "label": "Fire TV settings core",
+      "decision": "Protected",
+      "category": "Settings and storage",
+      "description": "Core Fire TV settings. Keep it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.settings.v2",
+      "label": "Fire TV Settings",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Device, sound, picture and system settings.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.support",
+      "label": "Fire TV playback and support component",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Listed as a Prime Video dependency in the package catalogue. Kept on.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.tv.turnstile",
+      "label": "Fire TV PIN sign-in",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Device and account sign-in.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.tv.website_launcher",
+      "label": "Silk website launcher",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "Opens websites in Silk. Disable only if you do not use TV web links.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.uxcontrollerservice",
+      "label": "Amazon interface controller",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.uxnotification",
+      "label": "Amazon UX notices",
+      "decision": "Review",
+      "category": "Needs identification",
+      "description": "One or more supplied lists disable this app, but they do not establish its role or dependencies well enough for automatic cleanup. Leave it on until identified on your exact build.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.venezia",
+      "label": "Amazon Appstore",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "App installations, updates and related store services.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.vizzini",
+      "label": "Alexa voice search",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Core voice search for the microphone button.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.wcast.sink",
+      "label": "Amazon wireless cast receiver",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.webapps.nbc.telemundo",
+      "label": "Telemundo web app",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Telemundo web app. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.amazon.webview",
+      "label": "Amazon WebView support",
+      "decision": "Protected",
+      "category": "TV and playback",
+      "description": "Embedded web rendering used by applications and sign-in screens. Keep it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.webview.chromium",
+      "label": "Amazon Chromium WebView",
+      "decision": "Protected",
+      "category": "TV and playback",
+      "description": "Embedded Chromium web renderer. Keep it for applications and sign-in screens.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.amazon.wha.mediabrowserservice",
+      "label": "Multi-room media browser",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Media integration for whole-home audio. Keep it if you use Echo speaker groups.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.whad",
+      "label": "Multi-room music",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Whole-home and multi-room music support. Keep it on if you use grouped speakers.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.whasettings",
+      "label": "Multi-room audio settings",
+      "decision": "Optional",
+      "category": "Alexa extras",
+      "description": "Settings for whole-home audio. Keep it with multi-room music or Home Theatre features.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.whisperjoin.middleware.np",
+      "label": "Frustration-free setup",
+      "decision": "Optional",
+      "category": "Features",
+      "description": "Helps provision other Amazon devices. Leave it on if you add or automatically set up Amazon smart-home devices.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-lite-2020"
+      ]
+    },
+    {
+      "package": "com.amazon.whisperjoin.middleware.v2.np",
+      "label": "Frustration-free setup v2",
+      "decision": "Optional",
+      "category": "Features",
+      "description": "Newer provisioning helper. Disabling may affect adding Amazon devices to your account or network.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2023"
+      ]
+    },
+    {
+      "package": "com.amazon.whisperjoin.wss.wifiprovisioner",
+      "label": "Amazon Wi-Fi provisioning",
+      "decision": "Optional",
+      "category": "Features",
+      "description": "Wi-Fi provisioning for Amazon devices, according to the supplied list. Leave it on if you use automatic device setup.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.amazon.whisperlink.core.android",
+      "label": "Whisperlink discovery",
+      "decision": "Optional",
+      "category": "Casting",
+      "description": "Amazon device discovery used by casting and companion features. Disable only if you do not use those connections.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.whisperplay.contracts",
+      "label": "Whisperplay casting contracts",
+      "decision": "Optional",
+      "category": "Casting",
+      "description": "Whisperplay casting support. Disable only if you never cast or use companion playback.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.whisperplay.service.install",
+      "label": "Whisperplay casting service",
+      "decision": "Optional",
+      "category": "Casting",
+      "description": "Whisperplay casting service. Keep it on for compatible casting and companion features.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.wifilocker",
+      "label": "Saved Wi-Fi cloud helper",
+      "decision": "Optional",
+      "category": "Features",
+      "description": "Amazon's saved Wi-Fi password cloud helper, according to some Fire TV package lists. Disabling can stop saved-password sharing or recovery. This does not turn off the Wi-Fi driver.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.amazon.wirelessmetrics.service",
+      "label": "Wireless metrics reporting",
+      "decision": "Suggested",
+      "category": "Telemetry",
+      "description": "Wireless diagnostic metrics, separate from the Wi-Fi connection service. It can be marked persistent or protected on some builds.",
+      "sources": [
+        "amazon-fire-tv-afttiff43",
+        "amazon-fire-tv-stick-4k-2018",
+        "amazon-fire-tv-stick-4k-2023",
+        "amazon-fire-tv-stick-4k-max-2021",
+        "amazon-fire-tv-stick-lite-2020",
+        "insignia-ns55f301na25",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.amznfuse.operatorredirection",
+      "label": "Operator redirection component",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.backupconfirm",
+      "label": "Android backup confirmation",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "Displays system backup and restore confirmation screens.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.bluetooth",
+      "label": "Android Bluetooth",
+      "decision": "Protected",
+      "category": "Network and pairing",
+      "description": "Bluetooth stack used by remotes and other paired devices.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.captiveportallogin",
+      "label": "Wi-Fi sign-in screen",
+      "decision": "Protected",
+      "category": "Network and pairing",
+      "description": "Handles networks that need a web sign-in.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.certinstaller",
+      "label": "Certificate installer",
+      "decision": "Protected",
+      "category": "Security and accounts",
+      "description": "Installs trusted certificates for secure connections.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.defcontainer",
+      "label": "Package container service",
+      "decision": "Protected",
+      "category": "Appstore and installation",
+      "description": "Supports APK storage and installation.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.documentsui",
+      "label": "Android file picker",
+      "decision": "Protected",
+      "category": "Settings and storage",
+      "description": "Provides file selection for apps.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.externalstorage",
+      "label": "External storage provider",
+      "decision": "Protected",
+      "category": "Settings and storage",
+      "description": "Lets apps access shared/external storage through the system file picker.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.htmlviewer",
+      "label": "Android HTML viewer",
+      "decision": "Protected",
+      "category": "TV and playback",
+      "description": "System HTML/document viewing support.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.inputmethod.pinyin",
+      "label": "Pinyin keyboard",
+      "decision": "Protected",
+      "category": "Remote and input",
+      "description": "System Chinese input method. Kept with input components.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.keychain",
+      "label": "Android credential storage",
+      "decision": "Protected",
+      "category": "Security and accounts",
+      "description": "Stores and supplies certificates and credentials.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.location.fused",
+      "label": "Android location provider",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "Supplies system location services.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.managedprovisioning",
+      "label": "Android provisioning",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "System device provisioning support.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.onetimeinitializer",
+      "label": "Android first-run initialiser",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "System first-run initialisation support.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.packageinstaller",
+      "label": "Android package installer",
+      "decision": "Protected",
+      "category": "Appstore and installation",
+      "description": "Installs and removes apps. Keep it available.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.pacprocessor",
+      "label": "Proxy configuration processor",
+      "decision": "Protected",
+      "category": "Network and pairing",
+      "description": "Processes network proxy configuration.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.providers.downloads",
+      "label": "Android download manager",
+      "decision": "Protected",
+      "category": "Appstore and installation",
+      "description": "Handles shared system downloads used by other apps.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.providers.downloads.ui",
+      "label": "Android downloads screen",
+      "decision": "Protected",
+      "category": "Appstore and installation",
+      "description": "Displays system downloads.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.providers.media",
+      "label": "Android media database",
+      "decision": "Protected",
+      "category": "Settings and storage",
+      "description": "Indexes media and provides shared media storage access.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.providers.settings",
+      "label": "Android settings database",
+      "decision": "Protected",
+      "category": "Settings and storage",
+      "description": "Stores Android settings. Removing it breaks the system.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.providers.tv",
+      "label": "Android TV provider",
+      "decision": "Protected",
+      "category": "TV and playback",
+      "description": "Stores TV channel/programme information for apps and inputs.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.providers.userdictionary",
+      "label": "Keyboard dictionary",
+      "decision": "Protected",
+      "category": "Remote and input",
+      "description": "Stores user dictionary entries for input methods.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.proxyhandler",
+      "label": "Android network proxy handler",
+      "decision": "Protected",
+      "category": "Network and pairing",
+      "description": "Supports network proxy handling.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.settings",
+      "label": "Android settings support",
+      "decision": "Protected",
+      "category": "Settings and storage",
+      "description": "System settings support used by Android and Fire OS.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.sharedstoragebackup",
+      "label": "Shared storage backup",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "System shared-storage backup support.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.shell",
+      "label": "Android debugging shell",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "The ADB shell used by this tool. Keep it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.systemui",
+      "label": "Android system interface",
+      "decision": "Protected",
+      "category": "System core",
+      "description": "System interface and overlay functions.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.vpndialogs",
+      "label": "VPN permission screens",
+      "decision": "Protected",
+      "category": "Security and accounts",
+      "description": "Displays VPN approval, including for local DNS filters.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.android.wallpapercropper",
+      "label": "System wallpaper cropper",
+      "decision": "Protected",
+      "category": "Settings and storage",
+      "description": "System image-cropping support for wallpaper selection.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.ansub.tvhome",
+      "label": "TV Detox Home",
+      "decision": "Protected",
+      "category": "Custom home screens",
+      "description": "Installed custom home screen or Home-button helper. Protected during cleanup so the new home screen keeps working.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.apple.airplay.amazon.airplay",
+      "label": "Apple AirPlay",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "AirPlay receiver observed in the original first-hand Fire TV device lists. Disabling stops AirPlay and may affect HomeKit access.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.bbc.iplayer",
+      "label": "BBC iPlayer",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "BBC iPlayer. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.bskyb.nowtv.beta",
+      "label": "NOW",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "NOW. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.cbs.ott",
+      "label": "CBS",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "CBS. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.disney.disneyplus",
+      "label": "Disney+",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Disney+. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.dolby",
+      "label": "Dolby audio support",
+      "decision": "Protected",
+      "category": "TV and playback",
+      "description": "Audio support. Keep it for sound and playback compatibility.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.espn.gtv",
+      "label": "ESPN",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "ESPN. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.fireos.arcus.proxy",
+      "label": "Fire OS cloud proxy",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Shared Fire OS proxy with uncertain dependencies.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.fireos.usagestats.proxy",
+      "label": "Fire OS usage reporting",
+      "decision": "Optional",
+      "category": "Telemetry",
+      "description": "Usage reporting proxy, often protected on the supplied builds. Other apps may still report their own usage.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.fox.fts.android",
+      "label": "FOX local stations",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "FOX local stations. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.foxsports.videogo",
+      "label": "FOX Sports",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "FOX Sports. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.fubo.firetv.screen",
+      "label": "Fubo",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Fubo. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.gathin.tvhome",
+      "label": "CleanYourTV Home",
+      "decision": "Protected",
+      "category": "Custom home screens",
+      "description": "Installed custom home screen or Home-button helper. Protected during cleanup so the new home screen keeps working.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.google.android.youtube.tv",
+      "label": "YouTube",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "YouTube. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.hbo.hbonow",
+      "label": "HBO app",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "HBO app. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.hulu.plus",
+      "label": "Hulu",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Hulu. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.hungama.movies",
+      "label": "Hungama",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Hungama. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.imdb.livingroom.firetv",
+      "label": "IMDb",
+      "decision": "Optional",
+      "category": "Amazon apps",
+      "description": "Stops this IMDb app frontend and links that open it. It does not remove video DRM, Prime Video account services or generic playback components.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.ivona.orchestrator",
+      "label": "Speech orchestration",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Alexa and accessibility speech support.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.ivona.tts.oem",
+      "label": "Text-to-speech engine",
+      "decision": "Protected",
+      "category": "System features",
+      "description": "Speech output used by Alexa or accessibility.",
+      "sources": [
+        "insignia-ns55f301na25"
+      ]
+    },
+    {
+      "package": "com.jio.media.stb.ondemand",
+      "label": "JioCinema",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "JioCinema. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.july.ndtv",
+      "label": "NDTV",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "NDTV. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.mediatek.floatmenu",
+      "label": "MediaTek floating menu",
+      "decision": "Review",
+      "category": "System components to review",
+      "description": "This name is inferred from the package identifier. Its exact role and dependencies are unconfirmed. Leave it installed.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.mediatek.tv.freeviewplay",
+      "label": "Freeview Play integration",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "Freeview Play integration variant seen in first-hand TV package lists. Actual presence and dynamic input protections are checked before a reviewed change.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.nbcuni.telemundostation.houston.firetv",
+      "label": "Telemundo Houston",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Telemundo Houston. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.netflix.mediaclient",
+      "label": "Netflix (mobile app)",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Netflix mobile variant. Your keep-off request applies only if this exact package is installed. App data stays; subscriptions remain unchanged.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.netflix.ninja",
+      "label": "Netflix",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Netflix. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.nexgtv.tv",
+      "label": "nexGTv",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "nexGTv. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.onemainstream.sonyliv.android",
+      "label": "SonyLIV",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "SonyLIV. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.peacock.peacockfiretv",
+      "label": "Peacock",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Peacock. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.spocky.projengmenu",
+      "label": "Projectivy Launcher",
+      "decision": "Protected",
+      "category": "Custom home screens",
+      "description": "Installed custom home screen or Home-button helper. Protected during cleanup so the new home screen keeps working.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.spotify.tv.android",
+      "label": "Spotify",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Spotify. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.stremio.one",
+      "label": "Stremio",
+      "decision": "Optional",
+      "category": "Video apps",
+      "description": "Stremio player. Keep it if you use it; removing it deletes its local settings.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.suntv.sunnxt",
+      "label": "Sun NXT",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Sun NXT. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.svox.pico",
+      "label": "Pico text-to-speech",
+      "decision": "Protected",
+      "category": "Accessibility and speech",
+      "description": "System speech synthesis. Keep it with speech and accessibility components.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.tubitv.ott",
+      "label": "Tubi",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Tubi. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.univision.android",
+      "label": "Univision",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Univision. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018"
+      ]
+    },
+    {
+      "package": "com.yablio.sendfilestotv",
+      "label": "Send Files to TV",
+      "decision": "Optional",
+      "category": "Setup tools",
+      "description": "Requested app. Install / restore apps installs it only if missing. Existing versions and app data stay. Keep it if you use it.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "com.yupptv.firetv",
+      "label": "YuppTV",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "YuppTV. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "com.zee5.amazon",
+      "label": "ZEE5",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "ZEE5. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "dnsfilter.android",
+      "label": "personalDNSfilter",
+      "decision": "Protected",
+      "category": "Ad blocking",
+      "description": "Optional local DNS filter. Keep it available while testing ad blocking. Its VPN approval and in-app choices are manual. Stop filtering inside the app before removing it.",
+      "sources": [
+        "https://github.com/IngoZenz/personaldnsfilter"
+      ]
+    },
+    {
+      "package": "in.startv.hotstar",
+      "label": "Hotstar",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Hotstar. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "io.gh.reisxd.tizentube.cobalt",
+      "label": "TizenTube TV",
+      "decision": "Optional",
+      "category": "Setup tools",
+      "description": "Requested app. Install / restore apps installs it only if missing. Existing versions and app data stay. Keep it if you use it.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "io.github.toolicious.homeonfire",
+      "label": "Home on Fire",
+      "decision": "Protected",
+      "category": "Custom home screens",
+      "description": "Installed custom home screen or Home-button helper. Protected during cleanup so the new home screen keeps working.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "me.efesser.flauncher",
+      "label": "FLauncher",
+      "decision": "Protected",
+      "category": "Custom home screens",
+      "description": "Installed custom home screen or Home-button helper. Protected during cleanup so the new home screen keeps working.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "me.zhanghai.android.files",
+      "label": "Material Files",
+      "decision": "Optional",
+      "category": "Setup tools",
+      "description": "Requested app. Install / restore apps installs it only if missing, or restores its off/hidden state when selected. Existing versions and app data stay.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "org.firetvtidy.settings",
+      "label": "Fire TV Settings shortcut",
+      "decision": "Optional",
+      "category": "Settings access",
+      "description": "The optional Settings tile supplied with Fire TV Tidy. Keep it if you use Fire TV Settings from Projectivy. It requests no permissions and runs only when opened. Disabling hides this shortcut; it does not change Amazon Settings or Projectivy.",
+      "sources": [
+        "Fire TV Tidy bundled shortcut source and manifest"
+      ]
+    },
+    {
+      "package": "org.videolan.vlc",
+      "label": "VLC",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "VLC. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "org.xbmc.kodi",
+      "label": "Kodi",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Kodi. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "tv.pluto.android",
+      "label": "Pluto TV",
+      "decision": "Optional",
+      "category": "Streaming apps",
+      "description": "Pluto TV. Disable only if you do not use it. This stops the app and hides it; it does not cancel a subscription or erase saved data.",
+      "sources": [
+        "amazon-fire-tv-stick-4k-2018",
+        "toshiba-fire-tv-aftha004"
+      ]
+    },
+    {
+      "package": "uk.co.freeview.android",
+      "label": "Freeview mobile guide",
+      "category": "Optional TV apps",
+      "decision": "Optional",
+      "description": "Everyone TV mobile Freeview guide frontend. Disable if unwanted. This is separate from the protected TV input and configuration services.",
+      "sources": [
+        "Everyone TV official app: https://play.google.com/store/apps/details?id=uk.co.freeview.android"
+      ]
+    },
+    {
+      "package": "uk.co.freeview.explore",
+      "label": "Freeview Explore",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "Freeview frontend variant. Catch-up browsing and links can stop; no core tuner package is selected.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    },
+    {
+      "package": "uk.co.freeview.onnow",
+      "label": "Freeview On Now",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "Freeview guide frontend variant. Guide features can stop; no core tuner package is selected.",
+      "sources": [
+        "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
+      ]
+    }
+  ]
+}
