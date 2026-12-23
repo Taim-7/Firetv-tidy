@@ -6,8 +6,8 @@ Developed with AI assistance.
 
 ## Set up on Windows
 
-1. On a Windows x64 PC with Windows PowerShell 5.1 and .NET Framework 4.8, follow [Build and checks](#build-and-checks) below. This repository contains source code, not an installer.
-2. Open the unsigned `dist/FireTV-Tidy.exe`. To add a shortcut, choose **Setup → Add to Start menu**. Select `adb.exe` from a complete [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools) folder, or use the built-in download after reviewing Google's terms.
+1. [Download FireTV-Tidy.exe for Windows x64](https://github.com/Taim-7/Firetv-tidy/releases/latest/download/FireTV-Tidy.exe). No compilation is needed. Windows PowerShell 5.1 and .NET Framework 4.8 are required.
+2. Open the portable, unsigned `FireTV-Tidy.exe`. To add a shortcut, choose **Setup → Add to Start menu**. Select `adb.exe` from a complete [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools) folder, or use the built-in download after reviewing Google's terms.
 3. Enter a TV address or choose **Find TVs**. This lists candidates only for the current session. A successful Fire TV scan saves the address. **Scan and preview** (F5) reads the selected TV and lists proposed changes without installing or disabling apps or changing DNS.
 4. Apply changes from **Review apps & DNS…** or the specific Apps and DNS actions. Manual setup runs once. **Undo** lists records for this TV first and shows what it can restore.
 
