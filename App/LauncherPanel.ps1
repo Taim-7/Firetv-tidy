@@ -1,5 +1,5 @@
 ﻿# Windows Forms controls. Imported after the shared UI helpers and tabs exist.
-$script:LauncherTab=New-Object Windows.Forms.TabPage('Projectivy / Home')
+$script:LauncherTab=New-Object Windows.Forms.TabPage('Other Home options')
 
 $launcherLayout=New-Object Windows.Forms.TableLayoutPanel
 $launcherLayout.Dock='Fill';$launcherLayout.ColumnCount=1;$launcherLayout.RowCount=6;$launcherLayout.Padding='12,8,12,8'
@@ -18,7 +18,7 @@ $trialBar.Controls.AddRange(@($script:TryProjectivy,$trialHint))
 $launcherLayout.Controls.Add($trialBar,0,0)
 $pick=New-Flow
 $pick.Controls.Add((New-Text 'App:'))
-$script:LauncherChoice=New-Object Windows.Forms.ComboBox
+$script:LauncherChoice=New-Object DwellComboBox
 $script:LauncherChoice.DropDownStyle='DropDownList';$script:LauncherChoice.Width=380;$script:LauncherChoice.Margin='4,6,4,4'
 $script:LauncherChoice.DisplayMember='Label'
 foreach ($item in @(
@@ -35,17 +35,24 @@ $launcherLayout.Controls.Add($pick,0,1)
 $launcherButtons=New-Flow
 $installLauncher=New-Button 'Download and review install...' 245
 $openLauncher=New-Button 'Open selected app on TV' 215
-$prepareRedirect=New-Button 'Prepare Home on Fire toggle...' 245
-$returnHome=New-Button 'Send Home button' 195
-$launcherButtons.Controls.AddRange(@($installLauncher,$openLauncher,$prepareRedirect,$returnHome));$launcherLayout.Controls.Add($launcherButtons,0,2)
+$returnHome=New-Button 'Open Amazon Home' 195
+$helperSettings=New-Button 'Open TV Settings' 180;$helperSettings.Visible=$false
+$helperSettings.Add_Click({Run-Task {
+    Assert-CurrentScan
+    $identity=$script:Scan.Identity;$cap=Get-DwellHomeCapability $identity
+    if($cap.AccessibilityPicker -ceq 'Resolved (not opened)' -and $cap.AccessibilityComponent){$script:TaskOutcome=Open-DwellAccessibilityScreen $identity $cap.AccessibilityComponent}
+    else{Open-FireTVSettings $identity;$script:TaskOutcome='Open Accessibility on the TV and check normal service controls.'}
+    Write-TidyLog $script:TaskOutcome
+} 'Opening TV Accessibility settings'})
+$launcherButtons.Controls.AddRange(@($installLauncher,$openLauncher,$returnHome,$helperSettings));$launcherLayout.Controls.Add($launcherButtons,0,2)
 $script:LauncherStatus=New-Text 'Connect and scan first. Installing/opening a launcher does not replace the default Home app.'
 $script:LauncherStatus.AutoSize=$false;$script:LauncherStatus.Dock='Fill';$launcherLayout.Controls.Add($script:LauncherStatus,0,3)
 $launcherText=New-Reader @'
 Install / open supplied APK checks the installed file against the imported APK before opening it. A different copy is updated where Android allows it; a signing conflict needs the separate Replace & reset review. Import Projectivy 4.72 build 97 separately. It needs API 23+.
 
-Choose Home on, then Set Home to review its accessibility service, visible Home override and boot choice. Tidy checks one Home press from outside Projectivy and reports an incomplete result if Amazon still opens. A real restart is needed to check startup.
+For Home and startup configuration, return to the Home & startup page. Choose options directly on the TV; separate verification checks one real Home press. Startup requires a real restart.
 
-Start with a static background and a few app rows. A Home redirect uses a resident service; playback and performance still need checking on your TV. Only one Home redirect should run at a time.
+Home on Fire is a separate optional accessibility redirect, not a system default. The pinned install is reviewed separately; no service is activated. Open it on the TV, choose Dwell as the target, and enable its service yourself only if you accept the TV prompt. Keep Projectivy override/boot off, Home on Fire launch-on-boot off, and long-press Home escape on. To return to stock, long-press Home or turn off its service. If ordinary TV accessibility settings are unavailable, stop. Dwell Manager does not grant protected-settings permissions. Only one redirect should run at a time.
 '@
 $launcherLayout.Controls.Add($launcherText,0,4)
 $launcherFooter=New-Flow
@@ -56,6 +63,7 @@ $verifyRecord=New-Button 'Check record now' 160
 $undoButtons.Controls.Add($verifyRecord)
 
 function Assert-CurrentScan {
+    Sync-TVScanNetwork
     if (-not $script:Scan) { throw 'Connect and scan your TV first.' }
     Assert-DeviceReady
     $identity=Get-DeviceIdentity
@@ -63,10 +71,10 @@ function Assert-CurrentScan {
 }
 
 function Update-LauncherStatus {
-    $prepareRedirect.Enabled=$false
     $installLauncher.Enabled=$false
     $openLauncher.Enabled=$false
-    $returnHome.Enabled=$false
+$returnHome.Enabled=$false
+    $helperSettings.Enabled=$false
     $script:TryProjectivy.Enabled=$false;$script:InstallSuppliedProjectivy.Enabled=$false
     $script:ProjectivyShortcut.Enabled=$false
     if (-not $script:Scan) { $script:LauncherStatus.Text='Connect and scan first to install or open Projectivy.';return }
@@ -80,8 +88,8 @@ function Update-LauncherStatus {
         $supportedHelper=($script:Scan.Identity.SDK -in @(28,29,30))
         $installLauncher.Enabled=($installed.Count -eq 0 -and (($choice.Id -eq 'projectivy' -and $script:Scan.Identity.SDK -ge 23) -or ($choice.Id -eq 'homeonfire' -and $supportedHelper)))
         $openLauncher.Enabled=($installed.Count -gt 0 -and ($choice.Id -cne 'projectivy' -or $projectivy.Supported))
-        $prepareRedirect.Enabled=($supportedHelper -and @($script:Scan.Rows | Where-Object Package -eq 'io.github.toolicious.homeonfire').Count -gt 0)
         $returnHome.Enabled=$true
+        $helperSettings.Enabled=$supportedHelper
         $script:TryProjectivy.Enabled=$projectivy.Supported
         $script:InstallSuppliedProjectivy.Enabled=$projectivy.Supported
         $script:ProjectivyShortcut.Enabled=$script:TryProjectivy.Enabled
@@ -91,21 +99,14 @@ function Update-LauncherStatus {
     if ($null -ne $script:ProjectivyApkObservation -and $script:ProjectivyApkObservation.Identity.Id -ceq $script:Scan.Identity.Id -and $script:ProjectivyApkObservation.Identity.Fingerprint -ceq $script:Scan.Identity.Fingerprint) {
         $script:LauncherStatus.Text+=' | Installed APK: '+$(if ($script:ProjectivyApkObservation.Exact) {'your exact supplied file'} else {'different file'})
     }
-    if (-not $projectivy.Supported) {
-        $script:HomeStatus.Text=$projectivy.Reason
-        if ($choice.Id -ceq 'projectivy') {$script:LauncherStatus.Text=$projectivy.Reason}
-    } elseif ($null -ne $script:ProjectivyConflict -and $script:ProjectivyConflict.Id -ceq $script:Scan.Identity.Id -and $script:ProjectivyConflict.Fingerprint -ceq $script:Scan.Identity.Fingerprint) {
-        $script:HomeStatus.Text='Your supplied APK needs a fresh installation. Click Projectivy to review replacing the installed copy and resetting its settings.'
-    } elseif ($script:HomeStatus.Text -like 'Your supplied APK needs a fresh installation.*') {$script:HomeStatus.Text='Choose Home on or off, then Set Home. Projectivy controls its own startup options.'}
-    if ($projectivy.Supported) {
-        $proof='Installed APK: not checked in this session.'
-        if ($null -ne $script:ProjectivyApkObservation -and $script:ProjectivyApkObservation.Identity.Id -ceq $script:Scan.Identity.Id -and $script:ProjectivyApkObservation.Identity.Fingerprint -ceq $script:Scan.Identity.Fingerprint) {$proof=if ($script:ProjectivyApkObservation.Exact) {'Last APK check: matches the imported file.'} else {'Different APK installed. Use Install / open supplied APK to replace it.'}}
-        $homeMessage='Home button: not verified. Choose Home on, then Set Home.'
-        if ($null -ne $script:ProjectivyHomeObservation -and $script:ProjectivyHomeObservation.Identity.Id -ceq $script:Scan.Identity.Id -and $script:ProjectivyHomeObservation.Identity.Fingerprint -ceq $script:Scan.Identity.Fingerprint) {
-            $homeMessage=if ($script:ProjectivyHomeObservation.PSObject.Properties['Off'] -and $script:ProjectivyHomeObservation.Off) {'Projectivy Home redirect: off.'} elseif ($script:ProjectivyHomeObservation.HomeConfirmed) {'Last Home check: reached Projectivy. Boot choice saved; restart verifies startup.'} else {'Home setup incomplete: the Home button did not reach Projectivy. Read Activity.'}
+    if (-not $projectivy.Supported -and $choice.Id -ceq 'projectivy') {$script:LauncherStatus.Text=$projectivy.Reason}
+    # Do not overwrite the result of the last button press on every busy-state change.
+    if ($null -ne $script:ProjectivyHomeObservation -and $script:ProjectivyHomeObservation.Identity.Id -ceq $script:Scan.Identity.Id -and $script:ProjectivyHomeObservation.Identity.Fingerprint -ceq $script:Scan.Identity.Fingerprint -and -not $script:HomeStatus.Text) {
+        if ($script:ProjectivyHomeObservation.HomeConfirmed) {
+            $script:HomeStatus.Text=if ($script:ProjectivyHomeObservation.PSObject.Properties['Off'] -and $script:ProjectivyHomeObservation.Off) {'Last Home-button check: returned to Amazon Home.'} else {'Last Home-button check: reached Projectivy.'}
         }
-        $script:HomeStatus.Text='Supplied file: Projectivy 4.72 build 97.'+"`r`n"+$proof+"`r`n"+$homeMessage
     }
+
 }
 
 function Show-ProjectivyUnavailable($Identity) {
@@ -143,7 +144,7 @@ function Start-ProjectivyTrial {
     try {
         if (-not (Ensure-ReviewedSuppliedProjectivy $fresh)) {return}
         Set-TidyProgress 'OpeningApp' 'projectivy';Open-KnownHomeApp 'com.spocky.projengmenu'
-        $script:HomeStatus.Text='Your exact supplied Projectivy APK is installed and opened. Choose Home on and Set Home to configure the Home button.'
+        $script:HomeStatus.Text='Your exact supplied Projectivy APK is installed and opened. Return to Home & startup to review available options.'
     }
     finally {$script:LastChange=[DateTime]::UtcNow;$null=Refresh-AfterDeviceChange $fresh.Identity 'Projectivy'}
 }
@@ -160,9 +161,16 @@ function Install-SelectedHomeApp {
     if ($fresh.Identity.SDK -lt $definition.MinSdk) {throw "This reviewed release needs Android API $($definition.MinSdk) or newer. No download or install was started."}
     if (@($fresh.Rows | Where-Object {$_.Package -ceq $definition.Package}).Count) { throw 'This app is already installed. Use Open selected app. An existing version is never overwritten by this installer.' }
     if ($choice.Id -eq 'homeonfire' -and $fresh.Identity.SDK -notin @(28,29,30)) { throw 'Home on Fire setup is offered only on its documented Fire OS 7/8 API levels.' }
+    $text="Device: $($fresh.Identity.Model) | $($fresh.Identity.Build)`r`nInstall: $($definition.Label)`r`nPackage: $($definition.Package)`r`nDownload size: $([Math]::Round($definition.Bytes/1048576.0,2)) MiB. This is download size, not RAM use.`r`nSource: $($definition.Page)`r`n`r`nThe pinned developer release version, size and SHA-256 will be checked before installation. Expected SHA-256: $($definition.Sha256). The app is not currently installed. The tool will not overwrite an existing version, change the default Home, grant accessibility, add a battery exemption or block updates.`r`n`r`nThe installation attempt gets a separate receipt. Cleanup Undo does not remove installed APKs or restore an older app version. Remove an unwanted new app through the TV app settings; removal deletes that app's data."
+    if ($downloadId -ceq 'homeonfire') {$text+="`r`n`r`nContinue only if you checked Fire TV Settings > Accessibility and normal service controls are available. If the page is blank or blocked, cancel."}
+    if (-not (Confirm-Plan 'Review launcher installation' $text 'Yes, install helper') -or $script:CancelRequested) { return }
+    Assert-ExpectedDeviceIdentity $fresh.Identity
     $path=Get-PinnedApk $downloadId (Join-Path $script:DataRoot 'Downloads')
-    $text="Device: $($fresh.Identity.Model) | $($fresh.Identity.Build)`r`nInstall: $($definition.Label)`r`nPackage: $($definition.Package)`r`nDownload size: $([Math]::Round($definition.Bytes/1048576.0,2)) MiB. This is download size, not RAM use.`r`nSource: $($definition.Page)`r`n`r`nThe developer release size and SHA-256 have been checked. The app is not currently installed. The tool will not overwrite an existing version, change the default Home, grant accessibility, add a battery exemption or block updates.`r`n`r`nThe installation attempt gets a separate receipt. Cleanup Undo does not remove installed APKs or restore an older app version. Remove an unwanted new app through the TV app settings; removal deletes that app's data."
-    if (-not (Confirm-Plan 'Review launcher installation' $text 'Install this app')) { return }
+    if ($script:CancelRequested) {return}
+    Assert-ExpectedDeviceIdentity $fresh.Identity
+    $recheck=Get-DeviceScan
+    if ($recheck.Identity.Id -cne $fresh.Identity.Id -or $recheck.Identity.Fingerprint -cne $fresh.Identity.Fingerprint -or @($recheck.Rows | Where-Object Package -CEQ $definition.Package).Count) {throw 'The selected TV or installed app state changed after review. Nothing was installed.'}
+    $fresh=$recheck
     try {$null=Install-KnownLauncher $fresh $downloadId $path (Join-Path $script:DataRoot 'Install-receipts')}
     finally {$null=Refresh-AfterDeviceChange $fresh.Identity 'Launcher install'}
 }
@@ -174,18 +182,6 @@ $script:TryProjectivy.Add_Click({Run-Task {Start-ProjectivyTrial} 'Opening Proje
 $installLauncher.Add_Click({Run-Task {Install-SelectedHomeApp}})
 $openLauncher.Add_Click({Run-Task {Assert-CurrentScan;if ($script:LauncherChoice.SelectedItem.Id -ceq 'projectivy') {Start-SuppliedProjectivyInstall} else {Open-KnownHomeApp $script:LauncherChoice.SelectedItem.Package}}})
 $returnHome.Add_Click({Run-Task {Assert-CurrentScan;Open-KnownHomeApp 'com.amazon.tv.launcher'}})
-$prepareRedirect.Add_Click({Run-Task {
-    Assert-CurrentScan
-    $fresh=Get-DeviceScan
-    $ops=New-HomeOnFirePermissionPlan $fresh
-    if ($ops.Count -eq 0) {Write-TidyLog 'Home on Fire already has the toggle permission. No change made. Open it on the TV to choose whether to use the service.';return}
-    $text="Device: $($fresh.Identity.Model) | $($fresh.Identity.Build)`r`n`r`nGrant android.permission.WRITE_SECURE_SETTINGS to io.github.toolicious.homeonfire. This allows its in-app accessibility switch to work when Fire TV's settings page is unavailable. The permission permits protected-settings changes.`r`n`r`nThis step does not turn on its service, choose a target or change boot settings. If you later use its Home redirect, a resident accessibility service runs. Keep Projectivy's own redirect off if using this one.`r`n`r`nAn undo record is saved first. To undo this grant later, turn off the Accessibility service switch inside Home on Fire, then use Undo. Other accessibility services remain intact."
-    if (Confirm-Plan 'Review optional Home on Fire permission' $text 'Grant this permission') {
-        $refreshed=$false
-        try {$null=Invoke-ChangePlan $fresh $ops $script:BackupRoot} finally {$script:LastChange=[DateTime]::UtcNow;$refreshed=Refresh-AfterDeviceChange $fresh.Identity 'Home permission'}
-        if ($refreshed -and -not $script:CancelRequested) {Open-KnownHomeApp 'io.github.toolicious.homeonfire'}
-    }
-}})
 $verifyRecord.Add_Click({Run-Task {
     if (-not $script:Backups.SelectedItem) {throw 'Choose a saved cleanup record first.'}
     $report=Get-RecordVerification $script:Backups.SelectedItem.Path

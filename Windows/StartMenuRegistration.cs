@@ -9,12 +9,18 @@ using System.Text;
 
 internal sealed class StartMenuRegistration
 {
-    internal const string AppId = "FireTVTidy.Desktop";
-    private const string ShortcutName = "Fire TV Tidy.lnk";
-    private const string OwnershipHeader = "FireTVTidy.StartMenu.v1";
+    internal const string AppId = "Dwell.Manager.Windows";
+    private const string LegacyAppId = "FireTVTidy.Desktop";
+    // Icon path is an explicit artwork revision; do not overwrite another file.
+    private const string PreviousIconName = "Dwell-Manager-Remote-0c705f91.ico";
+    private const string IconName = "Dwell-Manager-Remote-aa77a092.ico";
+    private const string IconHash = "aa77a09244df3f5b49c5cbf9ca3b669d61ad24bc4ca04bbb50abbafb0af5c9c7";
+    private string InstalledIcon { get { return Path.Combine(AppFolder, IconName); } }
+    private const string ShortcutName = "Dwell Manager.lnk";
+    private const string OwnershipHeader = "Dwell.StartMenu.v1";
     private readonly string source, profile, programs;
     private string AppFolder { get { return Path.Combine(profile, "Installed"); } }
-    private string InstalledExe { get { return Path.Combine(AppFolder, "FireTV-Tidy.exe"); } }
+    private string InstalledExe { get { return Path.Combine(AppFolder, "Dwell-Manager.exe"); } }
     private string Shortcut { get { return Path.Combine(programs, ShortcutName); } }
     private string Ownership { get { return Path.Combine(profile, "start-menu-owner"); } }
 
@@ -34,13 +40,15 @@ internal sealed class StartMenuRegistration
         if (String.IsNullOrEmpty(local) || String.IsNullOrEmpty(programs))
             throw new IOException("Windows did not provide the current user's Start menu or local app folder.");
         var manager = new StartMenuRegistration(Assembly.GetExecutingAssembly().Location,
-            Path.Combine(local, "FireTV-Tidy"), programs);
+            Path.Combine(local, "Dwell"), programs);
         switch (action)
         {
             case "Describe": return manager.Describe();
             case "Add":
                 string added = manager.Add();
-                SHChangeNotify(2, 5, manager.Shortcut, IntPtr.Zero); // SHCNE_CREATE, SHCNF_PATHW
+                SHChangeNotify(0x00002000, 5, manager.InstalledExe, IntPtr.Zero); // SHCNE_UPDATEITEM
+                SHChangeNotify(0x00002000, 5, manager.Shortcut, IntPtr.Zero);
+                SHChangeNotify(0x00001000, 5, manager.programs, IntPtr.Zero); // SHCNE_UPDATEDIR
                 return added;
             case "Remove":
                 string removed = manager.Remove();
@@ -55,9 +63,9 @@ internal sealed class StartMenuRegistration
         AssertPlainPath(profile);
         AssertPlainPath(Shortcut);
         string state = File.Exists(Shortcut)
-            ? (IsOurShortcut(Shortcut) ? "Your Fire TV Tidy Start entry is present." :
-                "A different shortcut already uses the name Fire TV Tidy. It will not be changed.")
-            : "Fire TV Tidy has no Start shortcut in this Windows account.";
+            ? (IsOurShortcut(Shortcut) ? "Your Dwell Manager Start entry is present." :
+                "A different shortcut already uses the name Dwell Manager. It will not be changed.")
+            : "Dwell Manager has no Start shortcut in this Windows account.";
         return state + Environment.NewLine + Environment.NewLine + "App copy: " + InstalledExe +
             Environment.NewLine + "Start shortcut: " + Shortcut;
     }
@@ -69,10 +77,11 @@ internal sealed class StartMenuRegistration
         AssertPlainPath(Ownership);
         AssertPlainPath(Shortcut);
         if (Directory.Exists(Shortcut) || Directory.Exists(InstalledExe) || Directory.Exists(Ownership))
-            throw new IOException("A folder already uses a Fire TV Tidy Start setup file name. No files were changed.");
+            throw new IOException("A folder already uses a Dwell Manager Start setup file name. No files were changed.");
         bool linkExists = File.Exists(Shortcut);
+        string existingLinkHash = linkExists ? Hash(Shortcut) : null;
         if (linkExists && !IsOurShortcut(Shortcut))
-            throw new IOException("A different Fire TV Tidy shortcut already exists. No files were changed.");
+            throw new IOException("A different Dwell Manager shortcut already exists. No files were changed.");
         string sourceHash = Hash(source);
         bool installedExists = File.Exists(InstalledExe);
         string oldHash = installedExists ? Hash(InstalledExe) : null;
@@ -80,10 +89,14 @@ internal sealed class StartMenuRegistration
         if (installedExists && !owners.Contains(oldHash, StringComparer.Ordinal))
             throw new IOException("A file already uses the installed app location and does not match this app's record. No files were changed.");
         if (installedExists && oldHash != sourceHash && GetVersion(source).CompareTo(GetVersion(InstalledExe)) < 0)
-            throw new IOException("A newer Fire TV Tidy copy is already installed. Start still opens the newer version.");
+            throw new IOException("A newer Dwell Manager copy is already installed. Start still opens the newer version.");
 
+        AssertPlainPath(InstalledIcon);
+        if (Directory.Exists(InstalledIcon) || (File.Exists(InstalledIcon) && Hash(InstalledIcon) != IconHash))
+            throw new IOException("A different file uses the shortcut icon name. Nothing was replaced.");
         Directory.CreateDirectory(AppFolder);
         Directory.CreateDirectory(programs);
+        EnsureInstalledIcon();
         if (sourceHash != oldHash)
         {
             string stage = Path.Combine(AppFolder, ".copy-" + Guid.NewGuid().ToString("N"));
@@ -104,16 +117,22 @@ internal sealed class StartMenuRegistration
             }
             finally { if (File.Exists(stage)) File.Delete(stage); }
         }
-        if (!linkExists)
+        if (!linkExists || !IsCurrentShortcut(Shortcut))
         {
             string staging = Path.Combine(profile, ".start-link-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
             string stagedLink = Path.Combine(staging, ShortcutName);
             try
             {
-                WriteShortcut(stagedLink, InstalledExe, AppId);
+                WriteShortcut(stagedLink, InstalledExe, AppId, InstalledIcon);
                 if (!IsOurShortcut(stagedLink)) throw new IOException("The Windows shortcut could not be verified.");
-                File.Move(stagedLink, Shortcut); // Never replace an existing shortcut, even if it appeared mid-setup.
+                if (!linkExists) File.Move(stagedLink, Shortcut); // Never overwrite a new unrelated entry.
+                else {
+                    AssertPlainPath(Shortcut);
+                    if (!IsOurShortcut(Shortcut) || Hash(Shortcut) != existingLinkHash)
+                        throw new IOException("The Start shortcut changed during setup and was left alone.");
+                    File.Replace(stagedLink, Shortcut, null); // Explicit Add; replace only a recognized legacy link.
+                }
             }
             finally
             {
@@ -121,33 +140,59 @@ internal sealed class StartMenuRegistration
                 Directory.Delete(staging);
             }
         }
-        if (!IsOurShortcut(Shortcut)) throw new IOException("The Start shortcut changed during setup.");
-        return "Start entry ready. Search Windows Start for Fire TV Tidy.";
+        if (!IsCurrentShortcut(Shortcut)) throw new IOException("The Start shortcut changed during setup.");
+        return "Start entry ready. Search Windows Start for Dwell Manager.";
     }
 
+    private void EnsureInstalledIcon()
+    {
+        if (File.Exists(InstalledIcon)) { if (Hash(InstalledIcon) == IconHash) return; throw new IOException("The shortcut icon changed."); }
+        string stage = Path.Combine(AppFolder, ".icon-" + Guid.NewGuid().ToString("N"));
+        try {
+            using (var bytes = Assembly.GetExecutingAssembly().GetManifestResourceStream("FireTVTidy.Window.ico"))
+            using (var output = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                if (bytes == null) throw new InvalidDataException("The Manager icon is missing.");
+                bytes.CopyTo(output);
+            }
+            if (Hash(stage) != IconHash) throw new InvalidDataException("The Manager icon did not match.");
+            AssertPlainPath(InstalledIcon);
+            File.Move(stage, InstalledIcon);
+        } finally { if (File.Exists(stage)) File.Delete(stage); }
+    }
+
+    private bool IsCurrentShortcut(string path) { return MatchesShortcut(path, false); }
     private string Remove()
     {
         AssertPlainPath(Shortcut);
         if (Directory.Exists(Shortcut)) throw new IOException("An unrelated folder uses the shortcut name and was left alone.");
-        if (!File.Exists(Shortcut)) return "There is no Fire TV Tidy Start shortcut to remove.";
+        if (!File.Exists(Shortcut)) return "There is no Dwell Manager Start shortcut to remove.";
         if (!IsOurShortcut(Shortcut))
-            throw new IOException("This shortcut was not created by Fire TV Tidy and was left alone.");
+            throw new IOException("This shortcut was not created by Dwell Manager and was left alone.");
         File.Delete(Shortcut);
         return "Start shortcut removed. The app copy, portable download, settings and Undo records were kept.";
     }
 
-    private bool IsOurShortcut(string path)
+    private bool IsOurShortcut(string path) { return MatchesShortcut(path, true); }
+    private bool MatchesShortcut(string path, bool acceptLegacy)
     {
         try
         {
-            ShortcutInfo details = ReadShortcut(path);
-            return String.Equals(details.Target, InstalledExe, StringComparison.OrdinalIgnoreCase) &&
-                String.Equals(details.Icon, InstalledExe, StringComparison.OrdinalIgnoreCase) &&
-                String.Equals(details.Folder, AppFolder, StringComparison.OrdinalIgnoreCase) &&
-                details.IconIndex == 0 && details.AppId == AppId && details.Arguments == "";
+            return MatchIconRoute(ReadShortcut(path), InstalledExe, InstalledIcon, AppFolder, acceptLegacy);
         }
         catch (COMException) { return false; }
         catch (IOException) { return false; }
+    }
+
+    // Pure routing predicate shared by the Windows Shell path and regression tests.
+    private static bool MatchIconRoute(ShortcutInfo details, string exe, string icon, string folder, bool acceptLegacy)
+    {
+        if (details == null) return false;
+        return String.Equals(details.Target, exe, StringComparison.OrdinalIgnoreCase) &&
+            String.Equals(details.Folder, folder, StringComparison.OrdinalIgnoreCase) &&
+            details.IconIndex == 0 && details.Arguments == "" &&
+            ((details.AppId == AppId && String.Equals(details.Icon, icon, StringComparison.OrdinalIgnoreCase)) ||
+             (acceptLegacy && ((details.AppId == LegacyAppId && String.Equals(details.Icon, exe, StringComparison.OrdinalIgnoreCase)) ||
+              (details.AppId == AppId && String.Equals(details.Icon, folder.TrimEnd('\\', '/') + "\\" + PreviousIconName, StringComparison.OrdinalIgnoreCase)))));
     }
 
     private string[] ReadOwnership()
@@ -232,6 +277,32 @@ internal sealed class StartMenuRegistration
     [DllImport("ole32.dll", ExactSpelling = true)]
     private static extern int PropVariantClear(ref PropVariant value);
 
+    // The Windows app identity must have a real, owned, installed Start link. A
+    // portable download has no such relationship, and uses Windows's own shell identity.
+    internal static bool IsOwnedInstalledLaunch()
+    {
+        try {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+            string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.DoNotVerify);
+            if (String.IsNullOrEmpty(local) || String.IsNullOrEmpty(programs)) return false;
+            var manager = new StartMenuRegistration(Assembly.GetExecutingAssembly().Location, Path.Combine(local, "Dwell"), programs);
+            if (!String.Equals(manager.source, manager.InstalledExe, StringComparison.OrdinalIgnoreCase)) return false;
+            manager.AssertInstalledRoutes();
+            return File.Exists(manager.InstalledIcon) && Hash(manager.InstalledIcon) == IconHash &&
+                manager.ReadOwnership().Contains(Hash(manager.source), StringComparer.Ordinal) &&
+                File.Exists(manager.Shortcut) && manager.IsCurrentShortcut(manager.Shortcut);
+        } catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
+          catch (COMException) { return false; }
+    }
+
+    private void AssertInstalledRoutes()
+    {
+        AssertPlainPath(source);
+        AssertPlainPath(InstalledIcon);
+        AssertPlainPath(Ownership);
+        AssertPlainPath(Shortcut);
+    }
+
     internal static bool TrySetProcessAppId()
     {
         return SetCurrentProcessExplicitAppUserModelID(AppId) >= 0;
@@ -304,7 +375,7 @@ internal sealed class StartMenuRegistration
             new Guid("00021401-0000-0000-C000-000000000046"), true));
     }
 
-    private static void WriteShortcut(string path, string target, string id)
+    private static void WriteShortcut(string path, string target, string id, string iconPath)
     {
         object instance = CreateShellLink();
         try
@@ -313,8 +384,8 @@ internal sealed class StartMenuRegistration
             link.SetPath(target);
             link.SetWorkingDirectory(Path.GetDirectoryName(target));
             link.SetArguments("");
-            link.SetDescription("Fire TV Tidy");
-            link.SetIconLocation(target, 0);
+            link.SetDescription("Dwell Manager");
+            link.SetIconLocation(iconPath, 0);
             var property = AppIdProperty();
             var store = (IPropertyStore)instance;
             var value = new PropVariant { Type = 31, Text = Marshal.StringToCoTaskMemUni(id) };
@@ -399,7 +470,7 @@ internal sealed class StartMenuRegistration
         Require(Directory.Exists(check.Shortcut) && !Directory.Exists(check.AppFolder),
             "a conflicting directory was not left unchanged.");
         Directory.Delete(check.Shortcut);
-        WriteShortcut(check.Shortcut, source, "Different.FireTVShortcut");
+        WriteShortcut(check.Shortcut, source, "Different.FireTVShortcut", source);
         string foreign = Hash(check.Shortcut);
         ExpectConflict(() => check.Add(), "different");
         ExpectConflict(() => check.Remove(), "not created");
@@ -407,7 +478,7 @@ internal sealed class StartMenuRegistration
         File.Delete(check.Shortcut);
 
         Directory.CreateDirectory(check.AppFolder);
-        File.WriteAllText(check.InstalledExe, "not a Fire TV Tidy executable");
+        File.WriteAllText(check.InstalledExe, "not a Dwell Manager executable");
         string foreignExe = Hash(check.InstalledExe);
         ExpectConflict(() => check.Add(), "does not match");
         Require(Hash(check.InstalledExe) == foreignExe && !File.Exists(check.Shortcut), "an unrelated executable was overwritten.");
@@ -416,13 +487,24 @@ internal sealed class StartMenuRegistration
         check.Add();
         Require(check.IsOurShortcut(check.Shortcut) && Hash(check.InstalledExe) == before &&
             ReadProcessAppId() == AppId, "Start shortcut, icon, target or AppUserModelID did not match.");
+        Require(Hash(check.InstalledIcon) == IconHash && check.IsCurrentShortcut(check.Shortcut), "the new Start icon did not match.");
+        File.Delete(check.Shortcut);
+        WriteShortcut(check.Shortcut, check.InstalledExe, LegacyAppId, check.InstalledExe);
+        Require(check.IsOurShortcut(check.Shortcut) && !check.IsCurrentShortcut(check.Shortcut), "legacy shortcut recognition failed.");
+        check.Add();
+        Require(check.IsCurrentShortcut(check.Shortcut), "a verified legacy shortcut did not migrate.");
+        File.Delete(check.Shortcut);
+        WriteShortcut(check.Shortcut, check.InstalledExe, AppId, Path.Combine(check.AppFolder, PreviousIconName));
+        Require(check.IsOurShortcut(check.Shortcut) && !check.IsCurrentShortcut(check.Shortcut), "2.16.32 shortcut was not recognized.");
+        check.Add();
+        Require(check.IsCurrentShortcut(check.Shortcut), "2.16.32 shortcut did not migrate.");
         string stableLink = Hash(check.Shortcut);
         check.Add();
         Require(Hash(check.Shortcut) == stableLink && Hash(source) == before, "adding again changed an existing entry.");
         File.AppendAllText(source, "test the update of an owned copy");
         check.Add();
         Require(Hash(check.InstalledExe) == Hash(source) && Hash(check.Shortcut) == stableLink &&
-            Directory.GetFiles(check.AppFolder).Length == 1,
+            Directory.GetFiles(check.AppFolder).Length == 2,
             "updating the owned copy changed the shortcut or left extra files.");
         check.Remove();
         check.Remove();

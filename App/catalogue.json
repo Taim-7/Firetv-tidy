@@ -3211,6 +3211,16 @@
       "sources": [
         "Fire TV Tidy package rules. Check the installed package and firmware before making changes."
       ]
+    },
+    {
+      "package": "uk.co.uktv.dave",
+      "label": "U (UKTV Play)",
+      "decision": "Optional",
+      "category": "Optional TV apps",
+      "description": "UKTV streaming app. Turning it off or removing it stops linked UKTV playback. Review separately; no automatic removal.",
+      "sources": [
+        "https://play.google.com/store/apps/details?id=uk.co.uktv.dave&hl=en_GB"
+      ]
     }
   ]
 }

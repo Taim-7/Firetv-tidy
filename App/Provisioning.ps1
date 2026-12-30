@@ -48,7 +48,7 @@ function Assert-AutomaticFireTV($Identity) {
 }
 function Get-AutomaticOffPackages($Scan) {
     $names=@('com.amazon.bueller.music','com.amazon.bueller.photos','com.netflix.ninja','com.netflix.mediaclient')
-    foreach ($row in $Scan.Rows) {$role=Get-RequestedAppRole $row.Package $Scan.Identity;if ($null -ne $role -and $role.id -ceq 'freeview') {$names+=@($row.Package)}}
+    foreach ($row in $Scan.Rows) {$role=Get-RequestedAppRole $row.Package $Scan.Identity;if ($null -ne $role -and $role.id -ceq 'freeview' -and $row.Package -cin @($role.packages)) {$names+=@($row.Package)}}
     return @($names | Select-Object -Unique)
 }
 function Get-AutomaticOffCandidates($Scan) {
@@ -124,10 +124,12 @@ function Get-AutomaticDnsProvider {
     if ($script:AutomaticDnsId) {return Get-PublicDnsProvider $script:AutomaticDnsId -IncludeRetired}
     $mode=Get-SettingRecord 'private_dns_mode';$hostRecord=Get-SettingRecord 'private_dns_specifier'
     $p=(Get-AutomaticDnsChoice $mode $hostRecord).Provider
-    $script:AutomaticDnsId=$p.Id;Save-AutomaticSetupPreferences;return $p
+    if ($p.Id -ceq 'mullvad' -or $null -ne (Get-CurrentDnsTest $p.HostName)) {$script:AutomaticDnsId=$p.Id;Save-AutomaticSetupPreferences};return $p
 }
 function Get-AutomaticSetupPreview($Scan) {
     Assert-AutomaticFireTV $Scan.Identity
+    $script:DwellPreviewDns=[pscustomobject]@{Current='Not read';Proposed='Keep current'}
+    $script:DwellPreviewApps=New-Object 'System.Collections.Generic.List[object]'
     $lines=New-Object 'System.Collections.Generic.List[string]'
     $lines.Add("$($Scan.Identity.Model) | Android API $($Scan.Identity.SDK) | $($Scan.Identity.Build)")
     $lines.Add('Preview only. No apps, DNS, or Apps & DNS preference are changed by this review.')
@@ -135,48 +137,58 @@ function Get-AutomaticSetupPreview($Scan) {
     $willTurnOff=@(Get-AutomaticOffCandidates $Scan)
     $offNames=@($willTurnOff | ForEach-Object Package)
     $offVerb=if ($Scan.PSObject.Properties['PackageMethod'] -and $Scan.PackageMethod -ceq 'Hide') {'Try hiding'} else {'Turn off'}
-    foreach ($row in $willTurnOff) {$lines.Add(('{0}: {1} [{2}]' -f $offVerb,$row.Label,$row.Package))}
+    foreach ($row in $willTurnOff) {
+        $lines.Add(('{0}: {1} [{2}]' -f $offVerb,$row.Label,$row.Package))
+        $script:DwellPreviewApps.Add([pscustomobject]@{Package=$row.Package;Label=$row.Label;Current='Installed';Proposed=$(if($offVerb -eq 'Try hiding'){'Hide (trial)'}else{'Disable'})})
+    }
     if (-not $willTurnOff.Count) {$lines.Add('No currently eligible requested media apps to turn off.')}
     $wanted=@(Get-AutomaticOffPackages $Scan)
     foreach ($row in @($Scan.Rows | Where-Object {$_.Package -cin $wanted -and $_.Package -cnotin $offNames})) {
         $reason=if ($row.Hidden -or $row.State -in @(2,3,4)) {'already off or hidden'} else {'unavailable or protected'}
         $lines.Add(('Leave {0}: {1}.' -f $row.Label,$reason))
+        $state=if($row.Hidden){'Hidden'}elseif($row.State -in @(2,3,4)){'Disabled'}elseif($row.State -in @(0,1)){'Installed'}else{'Not verified'}
+        $script:DwellPreviewApps.Add([pscustomobject]@{Package=$row.Package;Label=$row.Label;Current=$state;Proposed='Keep'})
     }
     $lines.Add('')
-    $projectivy=Get-ProjectivyAvailability $Scan.Identity
-    if (-not $projectivy.Supported) {$lines.Add('Projectivy: skipped. '+$projectivy.Reason)}
-    else {
-        try {
-            $definition=Get-LauncherDefinition 'projectivy'
-            $apk=Join-Path $script:LauncherBundleRoot $definition.File
-            Assert-PinnedApk $apk 'projectivy'
-            if (@($Scan.Rows | Where-Object Package -CEQ $definition.Package).Count) {
-                $lines.Add('Projectivy: compare with the supplied APK; restore or update if needed. No reset or uninstall is automatic.')
-            } else {$lines.Add('Projectivy: install the supplied, checksum-matching APK if still missing.')}
-        } catch {$lines.Add('Projectivy: skipped if the supplied APK stays missing or invalid. Other app and DNS steps can still run.')}
+    # Dwell is independent of Projectivy. Leave any existing launcher and
+    # its data alone in ordinary setup; explicit Launcher options retain the
+    # separately reviewed install/update, Home and recovery functions.
+    $projectivyRow=@($Scan.Rows | Where-Object Package -CEQ 'com.spocky.projengmenu' | Select-Object -First 1)
+    if($projectivyRow.Count){
+        $projectivyPreview=[pscustomobject]@{Package='com.spocky.projengmenu';Label='Projectivy';Current=$(if($projectivyRow[0].Hidden){'Hidden'}elseif($projectivyRow[0].State -in @(2,3,4)){'Disabled'}elseif($projectivyRow[0].State -in @(0,1)){'Installed'}else{'Not verified'});Proposed='Keep'}
+        $script:DwellPreviewApps.Add($projectivyPreview)
     }
+    $lines.Add('Projectivy: kept unchanged. Install or update separately under Launcher if wanted.')
     $appPlan=New-RequestedAppSetupPlan $Scan
     foreach ($entry in $appPlan.Entries) {
         $action=if (-not $entry.Available) {'skip: '+$entry.State} elseif (-not $entry.Needed) {'already on; keep the installed version'} elseif ($entry.Kind -ceq 'Restore') {'restore the installed app'} else {'download, check and install if still missing'}
         $lines.Add(($entry.Label+': '+$action+'.'))
+        $pkg=if($entry.PSObject.Properties['Package']){[string]$entry.Package}else{''}
+        $existing=@($Scan.Rows | Where-Object Package -CEQ $pkg | Select-Object -First 1)
+        $current=if($existing.Count){if($existing[0].Hidden){'Hidden'}elseif($existing[0].State -in @(2,3,4)){'Disabled'}elseif($existing[0].State -in @(0,1)){'Installed'}else{'Not verified'}}elseif($pkg){'Not installed'}else{'Not verified'}
+        $proposed=if(-not $entry.Available -or -not $entry.Needed){'Keep'}elseif($entry.Kind -ceq 'Restore'){'Restore'}else{'Install if missing'}
+        $script:DwellPreviewApps.Add([pscustomobject]@{Package=$pkg;Label=$entry.Label;Current=$current;Proposed=$proposed})
     }
     $lines.Add('')
-    if ($Scan.Identity.SDK -lt 28) {$lines.Add('Private DNS: unavailable on this Android version. No local VPN would be installed.')}
+    if ($Scan.Identity.SDK -lt 28) {$script:DwellPreviewDns.Current='Unavailable';$script:DwellPreviewDns.Proposed='No change';$lines.Add('Private DNS: unavailable on this Android version. No local VPN would be installed.')}
     else {
         try {
             $vpn=Get-LiveVpnObservation $Scan.Identity
             if ($vpn.State -cne 'Reported' -or @($vpn.Networks).Count) {$lines.Add('Private DNS: skip because a VPN is connected or its status is unclear.')}
             else {
                 $mode=Get-SettingRecord 'private_dns_mode';$hostRecord=Get-SettingRecord 'private_dns_specifier'
+                $script:DwellPreviewDns.Current=if($mode.Value -ceq 'hostname'){if($hostRecord.Value){[string]$hostRecord.Value}else{'Hostname unavailable'}}elseif($mode.Value -ceq 'off'){'Off'}elseif($mode.Value -ceq 'opportunistic' -or -not $mode.Value){'Automatic'}else{'Not verified'}
                 $choice=Get-AutomaticDnsChoice $mode $hostRecord;$provider=$choice.Provider
                 if ($provider.Id -ceq 'mullvad') {
                     $recorded=Find-PublicDnsProvider $hostRecord.Value -IncludeRetired
-                    if ($mode.Value -ceq 'hostname' -and $null -ne $recorded -and $recorded.Id -ceq 'mullvad') {$lines.Add('Private DNS: turn off the exact retired Mullvad Base setting and pause Apps & DNS. No replacement would be tried.')}
+                    if ($mode.Value -ceq 'hostname' -and $null -ne $recorded -and $recorded.Id -ceq 'mullvad') {$script:DwellPreviewDns.Proposed='Off';$lines.Add('Private DNS: turn off the exact retired Mullvad Base setting and pause Apps & DNS. No replacement would be tried.')}
                     else {$lines.Add('Private DNS: saved Mullvad Base is retired. Pause Apps & DNS without setting a replacement.')}
+                } elseif ($null -eq (Get-CurrentDnsTest $provider.HostName)) {
+                    $lines.Add('Private DNS: current settings will be kept. Run Test providers to review '+$provider.Label+'.')
                 } else {
                     $currentMode=if ($mode.Exists -and $mode.Value) {$mode.Value} else {'not set'}
                     $currentHost=if ($hostRecord.Exists -and $hostRecord.Value) {$hostRecord.Value} else {'not set'}
-                    $lines.Add('Private DNS: '+$provider.Label+' | '+$provider.HostName+' ('+$choice.Source+').')
+                    $script:DwellPreviewDns.Proposed=[string]$provider.Label;$lines.Add('Private DNS: '+$provider.Label+' | '+$provider.HostName+' ('+$choice.Source+').')
                     if ($currentMode -ceq 'hostname' -and $currentHost -ceq $provider.HostName) {$lines.Add('The saved mode and hostname already match; no DNS settings write is planned.')}
                     else {$lines.Add(('Current: {0} | {1}. If reapplied: hostname mode | {2}.' -f $currentMode,$currentHost,$provider.HostName))}
                     if ($mode.Value -ceq 'hostname' -and $hostRecord.Value -and $null -eq (Find-PublicDnsProvider $hostRecord.Value -IncludeRetired)) {
@@ -211,6 +223,10 @@ function Invoke-AutomaticDns($Scan,[string]$BackupRoot,[object[]]$ReviewedOperat
         Write-TidyLog 'Private DNS skipped: a connected VPN is present or its state is unreadable. DNS was not layered over it.';return
     }
     $p=Get-AutomaticDnsProvider
+    if ($p.Id -cne 'mullvad' -and $null -eq (Get-CurrentDnsTest $p.HostName)) {
+        if ($null -ne $ReviewedOperations) {throw 'Provider verification expired. No DNS setting was changed. Run Test providers again.'}
+        Write-TidyLog 'Private DNS skipped: no current successful check for the saved provider. Existing DNS settings are unchanged.';return
+    }
     $choice=Get-Variable DnsProviderChoice -Scope Script -ErrorAction SilentlyContinue
     if ($null -ne $choice -and $null -ne $choice.Value) {foreach ($item in $choice.Value.Items) {if ($item.Id -ceq $p.Id) {$choice.Value.SelectedItem=$item;break}}}
     try {Assert-PublicDnsProviderAvailable $p} catch {
@@ -258,16 +274,15 @@ function Invoke-AutomaticSetup($Scan,[string]$DataRoot,[string]$BackupRoot) {
     Assert-AutomaticFireTV $Scan.Identity
     if ($script:AutomaticActive) {throw 'Apps & DNS is already running.'}
     $script:AutomaticActive=$true;$failedSteps=New-Object 'System.Collections.Generic.List[string]'
-    Write-TidyLog 'Apps & DNS tasks: requested apps off, exact supplied Projectivy, missing requested apps and selected DNS.'
+    Write-TidyLog 'Apps & DNS tasks: requested apps off, missing requested apps and selected DNS. Projectivy is kept unchanged.'
     try {
         Set-TidyProgress 'CheckingRequestedApps'
         Set-TidyProgress 'KeepingAppsOff'
         $Scan=Invoke-AutomaticKeepOff $Scan $BackupRoot
-        foreach ($id in @('projectivy','tizentube','sendfiles','filemanager','stremio','dns')) {
+        foreach ($id in @('tizentube','sendfiles','filemanager','stremio','dns')) {
             Assert-AutomaticFireTV $Scan.Identity
             try {
-                if ($id -ceq 'projectivy') {if ((Invoke-AutomaticProjectivy $Scan $DataRoot $BackupRoot) -eq $false) {$failedSteps.Add('projectivy')}}
-                elseif ($id -ceq 'dns') {Invoke-AutomaticDns $Scan $BackupRoot}
+                if ($id -ceq 'dns') {Invoke-AutomaticDns $Scan $BackupRoot}
                 else {
                     Set-TidyProgress 'CheckingRequestedApps'
                     $plan=New-RequestedAppSetupPlan $Scan;$entry=@($plan.Entries | Where-Object Id -CEQ $id)[0]

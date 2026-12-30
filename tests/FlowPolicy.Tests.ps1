@@ -53,11 +53,13 @@ try {
         $found=@(Get-InventoryView $fixtures -Search $query -HideOff -HideUnavailable)
         Check ($found.Count -eq 1 -and $found[0].Package -ceq 'com.netflix.ninja') "all literal terms match regardless of field, case and order: $query"
     }
-    $off=@(Get-InventoryView $fixtures -Search 'com.example.guide' -HideOff -HideUnavailable)
+    Check (@(Get-InventoryView $fixtures -Search 'com.example.guide' -HideOff -HideUnavailable).Count -eq 0) 'search respects off/hidden visibility'
+    $off=@(Get-InventoryView $fixtures -Filter 'Off / hidden' -Search 'com.example.guide' -HideOff -HideUnavailable)
     Check ($off.Count -eq 1 -and -not (Test-AppActionable $off[0])) 'exact package search finds a disabled item without granting disable eligibility'
-    $protected=@(Get-InventoryView $fixtures -Search 'required com.amazon.tv.launcher' -HideOff -HideUnavailable)
+    Check (@(Get-InventoryView $fixtures -Search 'required com.amazon.tv.launcher' -HideOff -HideUnavailable).Count -eq 0) 'search respects protected visibility'
+    $protected=@(Get-InventoryView $fixtures -Filter 'Protected' -Search 'required com.amazon.tv.launcher' -HideOff -HideUnavailable)
     Check ($protected.Count -eq 1 -and -not (Test-AppActionable $protected[0]) -and -not (Test-AppActionable $protected[0] 'Uninstall user apps')) 'protected results are visible and read-only'
-    $literal=@(Get-InventoryView $fixtures -Search '[video]' -HideOff -HideUnavailable)
+    $literal=@(Get-InventoryView $fixtures -Filter 'Unavailable' -Search '[video]' -HideOff -HideUnavailable)
     Check ($literal.Count -eq 1 -and $literal[0].Package -ceq 'com.example.player') 'search punctuation is literal, not regex'
     Check (@(Get-InventoryView $fixtures -Filter 'System apps' -Search 'Netflix' -HideOff -HideUnavailable).Count -eq 0) 'selected view remains a real filter during search'
     Check ((@(Get-InventoryView $fixtures -Filter 'Off / hidden' -HideOff -HideUnavailable).Package -join ',') -ceq 'com.example.guide') 'explicit off/hidden preset works without changing the hide preference'
@@ -86,13 +88,13 @@ try {
     $discover=Get-FunctionAst 'App/FireTV-Tidy.ps1' 'Start-TVDiscovery'
 
     Check (@(Calls $discover 'Find-NetworkTVEndpoints').Count -eq 1 -and @(Calls $discover 'Start-NetworkScan').Count -eq 0 -and @(Calls $discover 'Connect-NetworkTV').Count -eq 0) 'discovery stops at selection'
-    Check (@(Calls $discover 'Save-TVEndpoints').Count -eq 0 -and @(Calls $discover 'Show-DisconnectedView').Count -eq 0 -and @(Calls $discover 'Set-TVEndpointChoices').Count -eq 1) 'discovered addresses are not persisted or allowed to clear the current scan'
+    Check (@(Calls $discover 'Save-TVEndpoints').Count -eq 0 -and @(Calls $discover 'Show-DisconnectedView').Count -eq 0 -and @(Calls $discover 'Set-TVEndpointChoices').Count -eq 1 -and @(Calls $discover 'Read-SavedTVEndpoints').Count -eq 0 -and @(Calls $discover 'Update-AddressScope').Count -eq 1) 'discovery publishes fresh results only; selection changes invalidate stale actions'
     $scope=Get-FunctionAst 'App/InterfacePanel.ps1' 'Update-AddressScope'
     Check ($scope.Extent.Text.Contains('$script:Rows=@()') -and @(Calls $scope 'Update-UndoWorkspace').Count -eq 1 -and @(Calls $scope 'Update-StartWorkspace').Count -eq 2 -and @(Calls $scope 'Invoke-TV').Count -eq 0) 'changing address clears old app rows and re-scopes actions without TV commands'
     $locator=Get-FunctionAst 'App/InterfacePanel.ps1' 'Show-TidyToolFinder'
     Check (@(Calls $locator 'Select-TidyPage').Count -eq 1 -and @(Calls $locator 'Run-Task').Count -eq 0 -and @(Calls $locator 'Start-NetworkScan').Count -eq 0 -and @(Calls $locator 'Invoke-ChangePlan').Count -eq 0) 'tool search only opens a chosen destination'
     $ui=Get-Content -LiteralPath (Join-Path $root 'App/InterfacePanel.ps1') -Raw
-    Check ($ui.Contains('$script:MainPages=@($script:StartTab,$appsTab,$undoTab)') -and -not $ui.Contains("'Tools' 85")) 'Start, Apps and Undo are the only main areas, with no giant Tools menu'
+    Check ($ui.Contains('$script:MainPages=@($script:StartTab,$appsTab,$script:HomeSetupTab,$script:AdBlockTab,$undoTab,$script:WindowsSetupTab,$logTab)') -and -not $ui.Contains('@(''Restore'',''Restore'',$undoTab,88)') -and -not $ui.Contains("'Tools' 85")) 'Recovery page remains internal, not a primary Restore tab; other task routes preserved'
     $startRequest=Get-FunctionAst 'App/InterfacePanel.ps1' 'Request-StartMenuShortcut'
     Check (@(Calls $startRequest 'Confirm-Plan').Count -eq 1 -and @(Calls $startRequest 'Invoke-TV').Count -eq 0) 'Windows Start registration requires confirmation and has no TV command'
     & {
@@ -138,7 +140,7 @@ try {
     $connect=Get-FunctionAst 'App/FireTV-Tidy.ps1' 'Start-NetworkScan'
     Check (@(Calls $connect 'Show-AutomaticSetupPreview').Count -eq 1 -and @(Calls $connect 'Start-AutomaticSetupUI').Count -eq 0 -and @(Calls $connect 'Invoke-ChangePlan').Count -eq 0) 'scan owns no reviewed writes'
     $preview=Get-FunctionAst 'App/InterfacePanel.ps1' 'Show-AutomaticSetupPreview'
-    Check (@(Calls $preview 'Get-AutomaticSetupPreview').Count -eq 1 -and @(Calls $preview 'Start-AutomaticSetupUI').Count -eq 0 -and @(Calls $preview 'Save-AutomaticSetupPreferences').Count -eq 0) 'preview only reads'
+    Check (@(Calls $preview 'Set-DwellRecommendedPreview').Count -eq 1 -and @(Calls $preview 'Start-AutomaticSetupUI').Count -eq 0 -and @(Calls $preview 'Save-AutomaticSetupPreferences').Count -eq 0) 'preview only reads'
     $apply=Get-FunctionAst 'App/InterfacePanel.ps1' 'Review-ManualAutomaticSetup'
     Check (@(Calls $apply 'Get-AutomaticSetupPreview').Count -eq 2 -and @(Calls $apply 'Confirm-Plan').Count -eq 1 -and @(Calls $apply 'Start-AutomaticSetupUI').Count -eq 1) 'manual apply performs confirmation and re-review'
     $watch=Get-FunctionAst 'App/InterfacePanel.ps1' 'Toggle-TidyMediaWatch'
@@ -148,7 +150,7 @@ try {
         Check (@(Calls $fn 'Confirm-Plan').Count -eq 1) 'DNS write routes each require explicit confirmation'
     }
     $assets=(Get-Content (Join-Path $root 'Windows/PayloadFiles.json') -Raw|ConvertFrom-Json).Files
-    Check ($assets.Count -eq 25 -and -not @($assets|Where-Object {$_ -match '\.(?:apk|exe|cmd)$'}).Count) 'public-facing exe bundles no private APK, ADB executable or legacy launcher'
+    Check ($assets.Count -eq 27 -and @($assets|Where-Object {$_ -ceq 'App/TidyApps.apk'}).Count -eq 1 -and -not @($assets|Where-Object {$_ -match '\.(?:apk|exe|cmd)$' -and $_ -cne 'App/TidyApps.apk'}).Count) 'only the first-party, pinned, foreground-only drawer bundled; no private APK, ADB executable or legacy launcher'
     Check (@($assets|Where-Object {$_ -like 'Licences/*'}).Count -eq 2) 'both required notices are embedded'
 } finally {[IO.Directory]::Delete($temp,$true)}
 Write-Output "Passed $script:checks executable workflow checks without devices."

@@ -202,7 +202,7 @@ function Invoke-RequestedAppSetup($Scan,$Plan,[string[]]$Ids,[string]$DataRoot,[
 }
 
 function Show-RequestedAppSetupReview($Plan) {
-    $dialog=New-Object Windows.Forms.Form;$dialog.Text='Install and restore apps';$dialog.Size=New-Object Drawing.Size(940,560);$dialog.MinimumSize=New-Object Drawing.Size(800,480);$dialog.StartPosition='CenterParent';$dialog.Font=$script:Form.Font
+    $dialog=New-DwellDialog;$dialog.Text='Install and restore apps';$dialog.Size=New-Object Drawing.Size(940,560);$dialog.MinimumSize=New-Object Drawing.Size(800,480);$dialog.StartPosition='CenterParent';$dialog.Font=$script:Form.Font
     $dialog.Add_Shown({param($sender,$event) Fit-WindowToDesktop $sender})
     $layout=New-Object Windows.Forms.TableLayoutPanel;$layout.Dock='Fill';$layout.Padding='12,10,12,8';$layout.ColumnCount=1;$layout.RowCount=4
     Add-PixelRow $layout 65;Add-PercentRow $layout 100;Add-PixelRow $layout 125;Add-PixelRow $layout 48;$dialog.Controls.Add($layout)
@@ -210,10 +210,17 @@ function Show-RequestedAppSetupReview($Plan) {
     $grid=New-Object Windows.Forms.DataGridView;$grid.Dock='Fill';$grid.AllowUserToAddRows=$false;$grid.AllowUserToDeleteRows=$false;$grid.AllowUserToResizeRows=$false;$grid.RowHeadersVisible=$false;$grid.AutoGenerateColumns=$false;$grid.MultiSelect=$false;$grid.SelectionMode='FullRowSelect';$grid.AutoSizeColumnsMode='Fill';$grid.RowTemplate.Height=30
     $check=New-Object Windows.Forms.DataGridViewCheckBoxColumn;$check.Name='Pick';$check.HeaderText='';$check.FillWeight=12;$null=$grid.Columns.Add($check)
     foreach ($item in @(@('App','App',42),@('State','Action / current state',65))) {$c=New-Object Windows.Forms.DataGridViewTextBoxColumn;$c.Name=$item[0];$c.HeaderText=$item[1];$c.FillWeight=$item[2];$c.ReadOnly=$true;$null=$grid.Columns.Add($c)}
-    foreach ($entry in $Plan.Entries) {$index=$grid.Rows.Add([object[]]@([bool]$entry.Needed,$entry.Label,$entry.State));$grid.Rows[$index].Tag=$entry;$grid.Rows[$index].Cells['Pick'].ReadOnly=(-not $entry.Needed -or -not $entry.Available)}
+    Register-DwellGridDataErrors $grid 'RequestedSetupGrid'
+    foreach ($entry in $Plan.Entries) {
+        $index=$grid.Rows.Add();$view=$grid.Rows[$index];$view.Tag=$entry
+        [DwellGridCellBridge]::SetChecked($view.Cells['Pick'],[bool]$entry.Needed)
+        [DwellGridCellBridge]::SetText($view.Cells['App'],[string]$entry.Label)
+        [DwellGridCellBridge]::SetText($view.Cells['State'],[string]$entry.State)
+        $view.Cells['Pick'].ReadOnly=(-not $entry.Needed -or -not $entry.Available)
+    }
     $layout.Controls.Add($grid,0,1);$detail=New-Reader;$layout.Controls.Add($detail,0,2)
-    $buttons=New-Flow;$apply=New-Object Windows.Forms.Button;$apply.Text='Apply setup';$apply.Width=170;$apply.Height=34;$apply.DialogResult='OK';$apply.Enabled=(@($Plan.Entries | Where-Object Needed).Count -gt 0)
-    $cancel=New-Object Windows.Forms.Button;$cancel.Text='Cancel';$cancel.Width=110;$cancel.Height=34;$cancel.DialogResult='Cancel';$buttons.Controls.AddRange(@($apply,$cancel));$layout.Controls.Add($buttons,0,3);$dialog.CancelButton=$cancel;$dialog.AcceptButton=$cancel
+    $buttons=New-Flow;$apply=New-Object DwellButton;$apply.Text='Apply setup';$apply.Width=170;$apply.Height=34;$apply.DialogResult='OK';$apply.Enabled=(@($Plan.Entries | Where-Object Needed).Count -gt 0)
+    $cancel=New-Object DwellButton;$cancel.Text='Cancel';$cancel.Width=110;$cancel.Height=34;$cancel.DialogResult='Cancel';$buttons.Controls.AddRange(@($apply,$cancel));$layout.Controls.Add($buttons,0,3);$dialog.CancelButton=$cancel;$dialog.AcceptButton=$cancel
     $grid.Add_CurrentCellDirtyStateChanged({if ($grid.IsCurrentCellDirty) {$null=$grid.CommitEdit([Windows.Forms.DataGridViewDataErrorContexts]::Commit)}})
     $grid.Add_SelectionChanged({if ($grid.SelectedRows.Count) {$detail.Text=$grid.SelectedRows[0].Tag.Detail}})
     Set-TidyTheme $dialog

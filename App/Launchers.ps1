@@ -2,10 +2,12 @@
 # No resident TV watcher is installed; returning-app checks run in the open PC app.
 Set-StrictMode -Version 2.0
 $script:LauncherBundleRoot=$PSScriptRoot
+$script:TidyAppsBundleRoot=$PSScriptRoot
 $script:ProjectivyConflict=$null
 $script:ProjectivyApkObservation=$null
 $script:ProjectivyHomeObservation=$null
 $script:LauncherDefinitions=@(
+    [pscustomobject]@{Id='tidy-apps';Label='Dwell';Package='org.firetvtidy.apps';Version='1.4.13';MinSdk=22;File='TidyApps.apk';Bytes=119435;Sha256='b86b7366e781fa61a0828f1788015373eb02269465c9f19d6bbd4a674ab1dde4';Url='embedded:TidyApps.apk';Page='Bundled Dwell'}
     [pscustomobject]@{Id='firetv-settings';Label='Fire TV Settings shortcut 1.0.0';Package='org.firetvtidy.settings';Version='1.0.0';MinSdk=22;File='FireTV-Settings-1.0.0.apk';Bytes=16941;Sha256='f5ae68867352c05036531e2b2e3927538a092d55fc66f25b42c94fc90620f7ec';Url='bundled:FireTV-Settings-1.0.0.apk';Page='User-supplied APK; opens Amazon Settings'},
     [pscustomobject]@{Id='projectivy';Label='Projectivy 4.72 build 97 - your exact APK';Package='com.spocky.projengmenu';Version='4.72';MinSdk=23;Abis=@('arm64-v8a','armeabi-v7a','x86','x86_64');File='Projectivy.Launcher.v.4.72.b.97.minSDK23.apk';Bytes=11355888;Sha256='38e2f5f0e93511658328e61c52c5fe926b4feb96b50bfc62625db889cc157152';CertificateSha256='a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc';Url='bundled:Projectivy.Launcher.v.4.72.b.97.minSDK23.apk';Page='User-supplied APK; file and certificate hashes must match'},
     [pscustomobject]@{Id='homeonfire';Label='Home on Fire 1.5.2 (optional redirect)';Package='io.github.toolicious.homeonfire';Version='1.5.2';MinSdk=21;File='home-on-fire-1.5.2.apk';Bytes=195203;Sha256='87403c961264cc2e36e53cf571777ec20705eb87f46794cb0ac667135a98d9fe';Url='https://github.com/toolicious/home-on-fire/releases/download/v1.5.2/home-on-fire.apk';Page='https://github.com/toolicious/home-on-fire'},
@@ -43,6 +45,9 @@ function Assert-PinnedApk([string]$Path,[string]$Id) {
 function Get-PinnedApk([string]$Id,[string]$CacheRoot) {
     if ($Id -ceq 'sendfiles') {return Get-SendFilesApk $CacheRoot}
     $definition=Get-LauncherDefinition $Id
+    if ($Id -ceq 'tidy-apps') {
+        $path=Join-Path $script:TidyAppsBundleRoot $definition.File; Assert-PinnedApk $path $Id; return $path
+    }
     if ($Id -cin @('firetv-settings','projectivy')) {
         $bundled=Join-Path $script:LauncherBundleRoot $definition.File
         Assert-PinnedApk $bundled $Id
@@ -175,6 +180,7 @@ function New-ProjectivyReplacementPlan($Scan,[string]$DataRoot) {
     if ($before.Sha256 -ceq (Get-LauncherDefinition 'projectivy').Sha256) {throw 'Your exact Projectivy APK is already installed. No reset is needed.'}
     if (-not (Test-KnownProjectivySigningConflict $Scan.Identity $before.Sha256 (Join-Path $DataRoot 'Install-receipts'))) {throw 'No matching Android signing refusal was found for this installed APK. Use Projectivy to check a normal update first.'}
     $off=@(New-ProjectivyHomePlan -Off)
+    if ($off.Count) {throw 'Before replacing Projectivy, turn off its Home override and autostart in its own settings, then turn off its Accessibility service in the normal TV settings. Nothing was removed.'}
     return [pscustomobject]@{Identity=$Scan.Identity;Apk=$apk;Before=$before;AmazonHome=$amazonHomeRoute;HomeOff=$off}
 }
 
@@ -187,18 +193,14 @@ function Invoke-SuppliedProjectivyReplacement($Scan,$Plan,[string]$DataRoot,[str
     $current=Get-InstalledProjectivyApk $Plan.Identity (Join-Path $DataRoot 'Projectivy-APK-backups')
     if ($amazonHomeRoute -cne $Plan.AmazonHome -or $current.Sha256 -cne $Plan.Before.Sha256 -or $current.State -ne $Plan.Before.State -or $current.Hidden -ne $Plan.Before.Hidden) {throw 'Projectivy or Amazon Home changed after review. Nothing was removed.'}
     $freshOff=@(New-ProjectivyHomePlan -Off)
-    if (($freshOff | ConvertTo-Json -Depth 10 -Compress) -cne ($Plan.HomeOff | ConvertTo-Json -Depth 10 -Compress)) {throw 'The Home service changed after review. Nothing was removed.'}
+    if ($freshOff.Count -or @($Plan.HomeOff).Count) {throw 'Turn off the Projectivy Home override, boot setting and Accessibility service through the normal TV settings before replacing it. Nothing was removed.'}
     $receiptRoot=Join-Path $DataRoot 'Install-receipts'
     if (-not (Test-KnownProjectivySigningConflict $Plan.Identity $current.Sha256 $receiptRoot)) {throw 'The reviewed signing refusal no longer matches. Nothing was removed.'}
     $path=Join-Path (Join-Path $DataRoot 'Projectivy-replacements') ([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N')+'.json')
     $record=[pscustomobject]@{Schema=1;Kind='ProjectivyReplacement';Identity=$Plan.Identity;CreatedUtc=[DateTime]::UtcNow.ToString('o');BeforeApk=$current.Path;BeforeSha256=$current.Sha256;SuppliedSha256=$definition.Sha256;Status='Prepared';HomeRecord='';InstallRecord='';Error='';DataLossAccepted=$true;SettingsBackup=$false}
     Write-AtomicJson $path $record;Write-TidyLog ('Projectivy replacement record: '+$path)
     try {
-        if ($freshOff.Count) {
-            $record.HomeRecord=Invoke-MaintenancePlan $Scan $freshOff $BackupRoot;Write-AtomicJson $path $record
-            $saved=Read-MaintenanceRecord $record.HomeRecord
-            if (@($saved.Operations | Where-Object Status -CNE 'Done').Count) {throw 'Turning off Projectivy Home was not verified. Nothing was removed.'}
-        }
+        # The normal TV Accessibility setting must already be off. No service or protected preference is changed here.
         Assert-ExpectedDeviceIdentity $Plan.Identity;Assert-TidyWriteContinue
         $open=Invoke-TV ('am start -W -n '+$amazonHomeRoute) -AllowFailure
         if ($open.Code -ne 0 -or ($open.Out+' '+$open.Error) -match '(?i)(Error:|Exception|unable to resolve)') {throw 'Amazon Home did not open. Nothing was removed.'}
@@ -229,9 +231,56 @@ function Invoke-SuppliedProjectivyReplacement($Scan,$Plan,[string]$DataRoot,[str
     } finally {$script:LastChange=[DateTime]::UtcNow}
 }
 
+# Read both public package inventories; only trust an agreed read and an enabled,
+# visible user-0 record. No package state is changed by this function.
+function Get-TidyAppsInstallState($Identity) {
+    Assert-ExpectedDeviceIdentity $Identity
+    $pkg='org.firetvtidy.apps'
+    # Most launches need only this exact package's enabled/version record. Never
+    # infer absence from a targeted command or trust a substring match from pm.
+    $targeted=$false
+    try {
+        $list=Invoke-TV "pm list packages --user 0 $pkg" -AllowFailure
+        if ($list.Code -eq 0 -and -not $list.Error) {
+            $only=ConvertFrom-PackageList $list.Out -AllowEmpty
+            if ($only.Count -eq 1 -and $only.Keys -ccontains $pkg) {
+                $local=Invoke-TV "dumpsys package $pkg" -AllowFailure
+                if ($local.Code -eq 0 -and -not $local.Error) {
+                    $candidate=ConvertFrom-PackageDump $local.Out
+                    if ($candidate.Count -eq 1 -and $candidate.Keys -ccontains $pkg) {
+                        $m=$candidate[$pkg]
+                        if ($m.Installed -and $m.DetailsRead -and $m.VersionRead -and $m.HiddenRead -and $m.State -ge 0) {$details=$candidate;$targeted=$true}
+                    }
+                }
+            }
+        }
+    } catch {Write-TidyLog 'Dwell targeted read was unavailable; reading the full package inventory.'}
+    Assert-ExpectedDeviceIdentity $Identity
+    if (-not $targeted) {
+        $list=Invoke-TV 'pm list packages --user 0' -AllowFailure
+        if ($list.Code -ne 0 -or $list.Error) {throw 'Could not verify installed apps. Scan again.'}
+        $present=ConvertFrom-PackageList $list.Out
+        $full=Invoke-TV 'dumpsys package' -TimeoutSeconds 90 -AllowFailure
+        Assert-ExpectedDeviceIdentity $Identity
+        if ($full.Code -ne 0 -or $full.Error) {throw 'Could not verify package details. Scan again.'}
+        $details=ConvertFrom-PackageDump $full.Out
+        if (-not $details.ContainsKey('android') -or -not $details['android'].Installed) {throw 'The installed app inventory is incomplete. Scan again.'}
+        if (-not $details.ContainsKey($pkg) -and -not $present.ContainsKey($pkg)) {return [pscustomobject]@{State='Absent';Version='';Meta=$null}}
+        if ($details.Keys -cnotcontains $pkg -or $present.Keys -cnotcontains $pkg) {throw 'Dwell installation or visibility is unconfirmed. Use Fire TV Settings and scan again.'}
+    }
+    $meta=$details[$pkg]
+    if (-not $meta.Installed -or -not $meta.DetailsRead -or -not $meta.VersionRead -or -not $meta.HiddenRead -or $meta.Hidden -or $meta.State -notin @(0,1) -or ($meta.SuspendedRead -and $meta.Suspended)) {throw 'Dwell is hidden, disabled, suspended or unreadable. Use Fire TV Settings and scan again.'}
+    $version=[string]$meta.Version
+    if ($version -ceq (Get-LauncherDefinition 'tidy-apps').Version) {return [pscustomobject]@{State='Current';Version=$version;Meta=$meta}}
+    if ($version -cin @('1.0.0','1.1.0','1.2.0','1.2.1','1.2.2','1.3.0','1.3.1','1.4.0','1.4.1','1.4.2','1.4.3','1.4.4','1.4.5','1.4.6','1.4.7','1.4.8','1.4.9','1.4.10','1.4.11','1.4.12')) {return [pscustomobject]@{State='Upgrade';Version=$version;Meta=$meta}}
+    throw 'The installed Dwell version is unknown or newer. No replacement will be attempted.'
+}
+
 function Install-KnownLauncher {
-    param($Scan,[string]$Id,[string]$ApkPath,[string]$ReceiptRoot,[switch]$SkipExisting,[switch]$ReplaceSuppliedProjectivy,[string]$ExpectedInstalledSha256='',[string]$BeforeApkPath='',[switch]$RestoreSuppliedProjectivy)
+    param($Scan,[string]$Id,[string]$ApkPath,[string]$ReceiptRoot,[switch]$SkipExisting,[switch]$ReplaceSuppliedProjectivy,[string]$ExpectedInstalledSha256='',[string]$BeforeApkPath='',[switch]$RestoreSuppliedProjectivy,[switch]$UpgradeTidyApps,[string]$ExpectedTidyAppsVersion='')
     $definition=Get-LauncherDefinition $Id
+    if ($UpgradeTidyApps -and ($Id -cne 'tidy-apps' -or $SkipExisting -or $ReplaceSuppliedProjectivy -or $RestoreSuppliedProjectivy -or $ExpectedInstalledSha256 -or $BeforeApkPath -or $definition.Version -cne '1.4.13' -or $ExpectedTidyAppsVersion -cnotin @('1.0.0','1.1.0','1.2.0','1.2.1','1.2.2','1.3.0','1.3.1','1.4.0','1.4.1','1.4.2','1.4.3','1.4.4','1.4.5','1.4.6','1.4.7','1.4.8','1.4.9','1.4.10','1.4.11','1.4.12'))) {throw 'Only the reviewed Dwell versions 1.0.0 through 1.4.12 listed by the manager may update in place to 1.4.13.'}
+    if (-not $UpgradeTidyApps -and $ExpectedTidyAppsVersion) {throw 'An expected Dwell version is only valid for a reviewed update.'}
     if ($ReplaceSuppliedProjectivy -and ($Id -cne 'projectivy' -or $SkipExisting -or $ExpectedInstalledSha256 -cnotmatch '^[a-f0-9]{64}$' -or -not $BeforeApkPath)) {throw 'Only the exact supplied Projectivy APK can use the reviewed replacement action.'}
     if ($RestoreSuppliedProjectivy -and -not $ReplaceSuppliedProjectivy) {throw 'Restoring an off app during replacement is limited to the exact supplied Projectivy APK.'}
     if ($script:CancelRequested) { throw 'Installation cancelled before any device change.' }
@@ -247,7 +296,13 @@ function Install-KnownLauncher {
     if (-not $details.ContainsKey('android') -or -not $details['android'].Installed) { throw 'The installed app records could not be read. No installation was sent.' }
     $isUpdate=$false;$beforeApk=$null
     $wasInstalled=($installed.ContainsKey($definition.Package) -or ($details.ContainsKey($definition.Package) -and $details[$definition.Package].Installed))
-    if ($wasInstalled) {
+    if ($Id -ceq 'tidy-apps') {
+        $state=Get-TidyAppsInstallState $identity
+        if ($UpgradeTidyApps -and ($state.State -cne 'Upgrade' -or $state.Version -cne $ExpectedTidyAppsVersion)) {throw 'The reviewed Dwell version is no longer installed and available. Scan again.'}
+        if (-not $UpgradeTidyApps -and $state.State -cne 'Absent') {throw 'Dwell appeared after the install review. Scan again; no update was sent.'}
+        $isUpdate=[bool]$UpgradeTidyApps
+        if ($isUpdate) {$beforeApk=$state.Meta}
+    } elseif ($wasInstalled) {
         if ($ReplaceSuppliedProjectivy) {
             if (-not (Test-Path -LiteralPath $BeforeApkPath -PathType Leaf) -or (Get-FileHash -LiteralPath $BeforeApkPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ExpectedInstalledSha256) {throw 'The original Projectivy APK backup is missing or changed. No replacement was sent.'}
             $beforeApk=Get-InstalledProjectivyApk $identity (Join-Path $ReceiptRoot 'APK-checks')
@@ -263,7 +318,7 @@ function Install-KnownLauncher {
             }
             Write-TidyLog ($definition.Label+': already installed; no replacement sent.');return ''
         }
-        else {throw 'This app is already installed, possibly hidden. Apps & DNS checks the exact supplied Projectivy file. Other existing apps are never replaced.'}
+        else {throw 'This app is already installed, possibly hidden. Apps & DNS checks the exact supplied Projectivy file. Other existing apps are never replaced by this install route.'}
     } elseif ($ReplaceSuppliedProjectivy) {throw 'Projectivy disappeared after review. Read a fresh install review.'}
     if ($definition.PSObject.Properties['Abis'] -and @($definition.Abis).Count) {
         $abis=@(Get-TVSupportedAbis $identity)
@@ -278,6 +333,15 @@ function Install-KnownLauncher {
         Assert-ExpectedDeviceIdentity $identity
         Assert-TidyWriteContinue
         Set-TidyProgress 'InstallingApp' $Id
+        if ($Id -ceq 'tidy-apps') {
+            # Re-read after journalling, immediately before the write. Android
+            # enforces same signing certificate for -r; never uninstall to retry.
+            $finalState=Get-TidyAppsInstallState $identity
+            $expectedState=if ($UpgradeTidyApps) {'Upgrade'} else {'Absent'}
+            if ($finalState.State -cne $expectedState -or ($UpgradeTidyApps -and $finalState.Version -cne $ExpectedTidyAppsVersion)) {throw 'Dwell changed after review. No install was sent.'}
+            Assert-PinnedApk $ApkPath $Id
+            Assert-ExpectedDeviceIdentity $identity;Assert-TidyWriteContinue
+        }
         $arguments=@('-s',$script:Target,'install');if ($isUpdate) {$arguments+=@('-r')};$arguments+=@('--user','0',$ApkPath)
         $result=Invoke-Adb -AdbArguments $arguments -TimeoutSeconds 180 -AllowFailure
         if ($result.Code -ne 0 -or $result.Out -notmatch '(?m)^Success\s*$') {
@@ -288,6 +352,10 @@ function Install-KnownLauncher {
         $meta=Get-LivePackageMetadata $definition.Package
         Assert-ExpectedDeviceIdentity $identity
         if (-not $meta.Installed -or $meta.Version -cne $definition.Version) { throw 'The expected package/version could not be verified after install.' }
+        if ($Id -ceq 'tidy-apps') {
+            $after=Get-TidyAppsInstallState $identity
+            if ($after.State -cne 'Current') {throw 'The expected, usable Dwell version could not be verified after install.'}
+        }
         if ($Id -ceq 'projectivy') {
             $actual=Get-InstalledProjectivyApk $identity (Join-Path $ReceiptRoot 'APK-checks');$receipt.VerifiedApk=$actual.Path
             if ($actual.Sha256 -cne $definition.Sha256) {throw 'The installed Projectivy APK does not match your supplied file. This attempt stays unconfirmed; no other APK was substituted.'}
@@ -328,7 +396,7 @@ function Invoke-ProjectivyTrial {
 }
 
 function Open-KnownHomeApp([string]$Package) {
-    $allowed=@('com.spocky.projengmenu','io.github.toolicious.homeonfire','me.efesser.flauncher','com.gathin.tvhome','com.ansub.tvhome','com.amazon.tv.launcher','dnsfilter.android')
+    $allowed=@('org.firetvtidy.apps','com.spocky.projengmenu','io.github.toolicious.homeonfire','me.efesser.flauncher','com.gathin.tvhome','com.ansub.tvhome','com.amazon.tv.launcher','dnsfilter.android')
     if ($Package -notin $allowed) { throw 'Unknown home-screen target.' }
     Assert-DeviceReady
     $meta=Get-LivePackageMetadata $Package
@@ -336,10 +404,9 @@ function Open-KnownHomeApp([string]$Package) {
     if ($meta.Hidden) { throw 'This app is hidden. Restore its earlier cleanup record before opening it. The installer will not replace it.' }
     if ($meta.State -notin @(0,1)) { throw 'This app is disabled. Restore the earlier cleanup record before opening it.' }
     if ($Package -eq 'com.amazon.tv.launcher') {
-        $result=Invoke-TV 'input keyevent KEYCODE_HOME' -AllowFailure
-        Write-TidyLog 'Sent Home. If a redirect is active, use its Amazon-home escape or switch it off to reach Amazon Home.'
+        $null=Open-StockFireHome (Get-DeviceIdentity);return
     } else {
-        $component=if ($Package -ceq 'com.spocky.projengmenu') {'com.spocky.projengmenu/com.spocky.projengmenu.ui.home.MainActivity'} else {''}
+        $component=if ($Package -ceq 'org.firetvtidy.apps') {'org.firetvtidy.apps/.MainActivity'} elseif ($Package -ceq 'com.spocky.projengmenu') {'com.spocky.projengmenu/com.spocky.projengmenu.ui.home.MainActivity'} else {''}
         foreach ($category in @('LEANBACK_LAUNCHER','LAUNCHER','HOME')) {
             if ($component) {break}
             $answer=(Invoke-TV "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.$category $Package" -AllowFailure).Out
@@ -502,125 +569,267 @@ function Get-ScrcpyRelease([string]$Architecture='') {
         default {throw 'Unknown scrcpy architecture.'}
     }
     $name='scrcpy-'+$Architecture+'-v5.0.1'
-    return [pscustomobject]@{Version='5.0.1';Name=$name;Size=$size;Sha256=$hash;Url=('https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/'+$name+'.zip')}
+    # Internal per-file pins derived from all three exact publisher SHA-256 archives.
+    $files=Get-ScrcpyFilePins $Architecture
+    return [pscustomobject]@{Version='5.0.1';Name=$name;Size=$size;Sha256=$hash;Files=$files;Url=('https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/'+$name+'.zip')}
+}
+# Publisher archive identity and file pins: Genymobile/scrcpy v5.0.1.
+function Get-ScrcpyFilePins([string]$Architecture) {
+    switch ($Architecture) {
+        'win64' {return @{
+            'AdbWinApi.dll'=@{Bytes=108184;Sha256='c1d653030b4bde65d3e07e4d0b0979e17be56df1436cdd15528630f27808050d'}
+            'AdbWinUsbApi.dll'=@{Bytes=73368;Sha256='0710e894d9b40f71a670c13c694079d564c92c1279da382cfe4850983aaebe1b'}
+            'LICENSE.txt'=@{Bytes=11387;Sha256='01c12035bf35af37241298dc7ad538eb2a07e5c940437bc6876feeaa9d1951d0'}
+            'SDL3.dll'=@{Bytes=5384859;Sha256='288aaf5b4f246bd84c276351867e3132cfcd9b0a9d25fb679c8d94b30cdf333e'}
+            'adb.exe'=@{Bytes=8273560;Sha256='b4a6b455702684652cccf7b46258b29e653538904359a58fd4931cf3ef286b3f'}
+            'avcodec-63.dll'=@{Bytes=8685568;Sha256='159928e3bbe7beaca046ccf831fdf44f1e5559c0e63417f007889a6bb2c5de88'}
+            'avformat-63.dll'=@{Bytes=743424;Sha256='4dbb0c1c8262f7ae45e7edc4866e26f53b358bf4fc7a0b971f15d1f2d7baf22f'}
+            'avutil-61.dll'=@{Bytes=1047552;Sha256='52eb504ced0ea6d9e936d348df51c8aaeec1cae8fa4a7dba339fea87d7cce725'}
+            'disconnected.png'=@{Bytes=4703;Sha256='e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0'}
+            'libusb-1.0.dll'=@{Bytes=227005;Sha256='0c82e969c046d816507a2fe1e57253a334cb203bd6ea223194ad17c007154f32'}
+            'open_a_terminal_here.bat'=@{Bytes=5;Sha256='843758795a84d0d035a7d277ad29cc1ff1702048b4b61ae74b9e3439ae683423'}
+            'scrcpy-noconsole.vbs'=@{Bytes=212;Sha256='3ccda94c161f18cef07c50d4d3c4913eb883d4b0fe3b939c35fae52784fb1d2b'}
+            'scrcpy-server'=@{Bytes=733930;Sha256='764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536'}
+            'scrcpy.exe'=@{Bytes=766717;Sha256='64bcee493d9243dab1e84093928014348738e31f3225e67558210e6b6cfb9cd6'}
+            'scrcpy.png'=@{Bytes=6530;Sha256='8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313'}
+            'swresample-7.dll'=@{Bytes=139776;Sha256='7b57e891bf09c43422d79f98cf9d1830c4b1d48a251423ce5fb8c2048eb8fc1e'}
+        }}
+        'win32' {return @{
+            'AdbWinApi.dll'=@{Bytes=108184;Sha256='c1d653030b4bde65d3e07e4d0b0979e17be56df1436cdd15528630f27808050d'}
+            'AdbWinUsbApi.dll'=@{Bytes=73368;Sha256='0710e894d9b40f71a670c13c694079d564c92c1279da382cfe4850983aaebe1b'}
+            'LICENSE.txt'=@{Bytes=11387;Sha256='01c12035bf35af37241298dc7ad538eb2a07e5c940437bc6876feeaa9d1951d0'}
+            'SDL3.dll'=@{Bytes=5120308;Sha256='f26bef8c9a2331a02066e82bc29c091c6f5deac52d9923ca135f7accd2bfa4d6'}
+            'adb.exe'=@{Bytes=8273560;Sha256='b4a6b455702684652cccf7b46258b29e653538904359a58fd4931cf3ef286b3f'}
+            'avcodec-63.dll'=@{Bytes=6141454;Sha256='695d4f32864b2ee6f087cd3e71d0e164dd9cec6d49ab6ab9471d3cf998329d7d'}
+            'avformat-63.dll'=@{Bytes=829454;Sha256='2205b45304d998645661436c53de1d56a2910a919f8627e1fe8eb0a934647ca0'}
+            'avutil-61.dll'=@{Bytes=966670;Sha256='ddc48cb3ef7354f7b35a051989c1fc5362df674c36fda5f8c47303a3877dc519'}
+            'disconnected.png'=@{Bytes=4703;Sha256='e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0'}
+            'libusb-1.0.dll'=@{Bytes=245335;Sha256='3120cdd3cd0e42802e1c79136524854caac98fdf63e4194b76da3ab3c4044b92'}
+            'open_a_terminal_here.bat'=@{Bytes=5;Sha256='843758795a84d0d035a7d277ad29cc1ff1702048b4b61ae74b9e3439ae683423'}
+            'scrcpy-noconsole.vbs'=@{Bytes=212;Sha256='3ccda94c161f18cef07c50d4d3c4913eb883d4b0fe3b939c35fae52784fb1d2b'}
+            'scrcpy-server'=@{Bytes=733930;Sha256='764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536'}
+            'scrcpy.exe'=@{Bytes=761805;Sha256='c30309eed95503329a77bb600c4b60f102d939b974c370b1794bc5170d230fb3'}
+            'scrcpy.png'=@{Bytes=6530;Sha256='8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313'}
+            'swresample-7.dll'=@{Bytes=129038;Sha256='88a448f94a63a7d8b47dbb808c13a306953a24a1a96e7455de99130a57576546'}
+        }}
+        'winarm64' {return @{
+            'AdbWinApi.dll'=@{Bytes=108184;Sha256='c1d653030b4bde65d3e07e4d0b0979e17be56df1436cdd15528630f27808050d'}
+            'AdbWinUsbApi.dll'=@{Bytes=73368;Sha256='0710e894d9b40f71a670c13c694079d564c92c1279da382cfe4850983aaebe1b'}
+            'LICENSE.txt'=@{Bytes=11591;Sha256='c3e9e28510432a156bd5907d4d728862237d1ac410b5266377df587b03404906'}
+            'SDL3.dll'=@{Bytes=3219968;Sha256='2eb2a2cd1a587a53f8acb42683c23c91ae69c60eba94680fa7df893a9bd3170b'}
+            'adb.exe'=@{Bytes=8273560;Sha256='b4a6b455702684652cccf7b46258b29e653538904359a58fd4931cf3ef286b3f'}
+            'avcodec-63.dll'=@{Bytes=5535744;Sha256='e0d8e6627062afd08d92f90cacce24d34685b2530e7f3f50995b30ab51415bd8'}
+            'avformat-63.dll'=@{Bytes=627200;Sha256='926f7b909f66452d3b7baffa9db1e80161c6d824a87fe43843c0ff3e973c77aa'}
+            'avutil-61.dll'=@{Bytes=711168;Sha256='41bfe3e4cb34d591c3b204ee35ad46fd885b3be418f84dc7dff0df033e80ec3f'}
+            'disconnected.png'=@{Bytes=4703;Sha256='e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0'}
+            'libusb-1.0.dll'=@{Bytes=214528;Sha256='00befbcd93b271c1b2ca109a3377ae0f7167397b1f854b2d470706e553fac313'}
+            'open_a_terminal_here.bat'=@{Bytes=6;Sha256='ed56d9fbc5c03f6dee9455e60370ce958b3bec9437a8a2fa2a8e980f0b6362f2'}
+            'scrcpy-noconsole.vbs'=@{Bytes=212;Sha256='3ccda94c161f18cef07c50d4d3c4913eb883d4b0fe3b939c35fae52784fb1d2b'}
+            'scrcpy-server'=@{Bytes=733930;Sha256='764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536'}
+            'scrcpy.exe'=@{Bytes=342016;Sha256='b30c6403389101c876c4dc7981f7d3054844cbd1761dc6366af30c357ea67557'}
+            'scrcpy.png'=@{Bytes=6530;Sha256='8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313'}
+            'swresample-7.dll'=@{Bytes=90624;Sha256='e1913e1aa3218c6985b7b473c41d85ef3a57fa08f494a843f6ac86b1b3ce3bff'}
+        }}
+        default {throw 'Unknown scrcpy architecture.'}
+    }
+}
+function Resolve-TrustedScrcpyRelease($Release) {
+    if($null -eq $Release -or -not $Release.Name){throw 'Choose the reviewed TV controls release first.'}
+    $trusted=Get-ScrcpyRelease ($Release.Name -replace '^scrcpy-','' -replace '-v5\.0\.1$','')
+    if ($Release.Name -cne $trusted.Name -or $Release.Version -cne $trusted.Version -or $Release.Url -cne $trusted.Url -or $Release.Sha256 -cne $trusted.Sha256 -or $Release.Size -ne $trusted.Size) {throw 'Unreviewed scrcpy release. Nothing was launched.'}
+    return $trusted
+}
+function Assert-ScrcpySafePath([string]$Path) {
+    if (-not $Path -or -not [IO.Path]::IsPathRooted($Path)) {throw 'Use an absolute local TV controls path.'}
+    $full=[IO.Path]::GetFullPath($Path);$prefix=[IO.Path]::GetPathRoot($full)
+    if([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT){
+        if($prefix -notmatch '^[A-Za-z]:\\$' -or ([IO.DriveInfo]::new($prefix)).DriveType -eq [IO.DriveType]::Network){throw 'Use a local drive for TV controls.'}
+    }
+    $cur=$full
+    while($cur){
+        try{$item=Get-Item -LiteralPath $cur -Force -ErrorAction Stop}catch [Management.Automation.ItemNotFoundException]{$item=$null}
+        if($null -ne $item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'A TV controls path points to a different folder. Nothing was launched.'}
+        $parent=[IO.Path]::GetDirectoryName($cur)
+        if(-not $parent -or $parent -eq $cur){break};$cur=$parent
+    }
 }
 function Assert-ScrcpyArchive([string]$Path,$Release) {
-    $trusted=Get-ScrcpyRelease ($Release.Name -replace '^scrcpy-','' -replace '-v5\.0\.1$','')
-    if ($Release.Url -cne $trusted.Url -or $Release.Sha256 -cne $trusted.Sha256 -or $Release.Size -ne $trusted.Size) {throw 'Unreviewed scrcpy release.'}
+    $trusted=Resolve-TrustedScrcpyRelease $Release
+    Assert-ScrcpySafePath $Path
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Get-Item -LiteralPath $Path).Length -ne $trusted.Size -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $trusted.Sha256) {throw 'The scrcpy archive did not match its pinned developer release. Nothing was launched.'}
 }
+function Assert-ScrcpyFolder([string]$Folder,$Release) {
+    $trusted=Resolve-TrustedScrcpyRelease $Release
+    Assert-ScrcpySafePath $Folder
+    if(-not (Test-Path -LiteralPath $Folder -PathType Container)){throw 'The reviewed TV controls folder is missing.'}
+    $actual=@(Get-ChildItem -LiteralPath $Folder -Force -ErrorAction Stop)
+    if ($actual.Count -ne $trusted.Files.Count) {throw 'The TV controls folder has missing or unexpected files. Nothing was launched.'}
+    foreach($file in $actual){
+        if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Name -cnotin @($trusted.Files.Keys)){throw 'The TV controls folder contains an unexpected file or link. Nothing was launched.'}
+        Assert-ScrcpySafePath $file.FullName
+        $expected=$trusted.Files[$file.Name]
+        if($file.Length -ne $expected.Bytes -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected.Sha256){throw ('The TV controls file changed: '+$file.Name+'. Nothing was launched.')}
+    }
+}
+function Open-CheckedScrcpyFolder([string]$Folder,$Release) {
+    $trusted=Resolve-TrustedScrcpyRelease $Release
+    Assert-ScrcpyFolder $Folder $trusted
+    $handles=New-Object 'Collections.Generic.List[IO.FileStream]'
+    try {
+        foreach($name in $trusted.Files.Keys){
+            $path=Join-Path $Folder $name;Assert-ScrcpySafePath $path
+            $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+            $handles.Add($stream);$expected=$trusted.Files[$name]
+            if($stream.Length -ne $expected.Bytes -or (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected.Sha256){throw 'A TV controls dependency changed before opening. Nothing was launched.'}
+            $stream.Position=0
+        }
+        Assert-ScrcpyFolder $Folder $trusted
+        return $handles.ToArray()
+    }catch{foreach($stream in $handles){$stream.Dispose()};throw}
+}
 function Get-PinnedScrcpyArchive([string]$CacheRoot,$Release) {
-    $null=[IO.Directory]::CreateDirectory($CacheRoot);$destination=Join-Path $CacheRoot ($Release.Name+'.zip')
+    $Release=Resolve-TrustedScrcpyRelease $Release
+    Assert-ScrcpySafePath $CacheRoot;$null=[IO.Directory]::CreateDirectory($CacheRoot);Assert-ScrcpySafePath $CacheRoot
+    $destination=Join-Path $CacheRoot ($Release.Name+'.zip')
+    Assert-ScrcpySafePath $destination
     if (Test-Path -LiteralPath $destination) {Assert-ScrcpyArchive $destination $Release;return $destination}
     $temp=$destination+'.'+[guid]::NewGuid().ToString('N')+'.part';$client=New-Object Net.WebClient
     try {
         [Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        Write-TidyLog 'Downloading optional scrcpy from its developer release to this PC...'
+        Write-TidyLog 'Downloading reviewed scrcpy from Genymobile to this PC...'
+        Assert-ScrcpySafePath $temp
         $task=$client.DownloadFileTaskAsync([Uri]$Release.Url,$temp);$watch=[Diagnostics.Stopwatch]::StartNew()
         while (-not $task.IsCompleted) {Update-TidyUI;if ($script:CancelRequested -or $watch.Elapsed.TotalSeconds -gt 180) {$client.CancelAsync();throw 'Scrcpy download stopped. Nothing was launched.'};[Threading.Thread]::Sleep(80)}
         $null=$task.GetAwaiter().GetResult();Assert-ScrcpyArchive $temp $Release
         if ($script:CancelRequested) {throw 'Scrcpy download stopped before saving.'}
-        [IO.File]::Move($temp,$destination);return $destination
-    } finally {$client.Dispose();if (Test-Path -LiteralPath $temp) {Remove-Item -LiteralPath $temp -Force}}
+        Assert-ScrcpySafePath $destination;[IO.File]::Move($temp,$destination);return $destination
+    } finally {$client.Dispose();if (Test-Path -LiteralPath $temp) {try{Assert-ScrcpySafePath $temp;Remove-Item -LiteralPath $temp -Force}catch{}}}
 }
 function Expand-CheckedScrcpy([string]$ArchivePath,[string]$ToolsRoot,$Release) {
-    Assert-ScrcpyArchive $ArchivePath $Release
+    $Release=Resolve-TrustedScrcpyRelease $Release
+    Assert-ScrcpyArchive $ArchivePath $Release;Assert-ScrcpySafePath $ToolsRoot
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip=[IO.Compression.ZipFile]::OpenRead($ArchivePath);$staging=''
+    $zip=[IO.Compression.ZipFile]::OpenRead($ArchivePath);$staging='';$written=New-Object 'Collections.Generic.List[string]'
     try {
-        $entries=@($zip.Entries | Where-Object {-not $_.FullName.EndsWith('/')});$seen=@{};$total=0L
-        if ($entries.Count -lt 3 -or $entries.Count -gt 64) {throw 'Unexpected scrcpy archive layout.'}
-        foreach ($entry in $entries) {
-            if ($entry.FullName -cnotmatch ('^'+[regex]::Escape($Release.Name)+'/[A-Za-z0-9_.-]+$')) {throw 'Unexpected scrcpy archive path.'}
+        # Exact published archive inventory; reject every unexpected path and hash.
+        $entries=@($zip.Entries | Where-Object {-not $_.FullName.EndsWith('/')});$seen=@{}
+        $directories=@($zip.Entries | Where-Object {$_.FullName.EndsWith('/')})
+        if($directories.Count -ne 1 -or $directories[0].FullName -cne ($Release.Name+'/') -or $directories[0].Length -ne 0){throw 'Unexpected scrcpy archive directory.'}
+        if($entries.Count -ne $Release.Files.Count){throw 'Unexpected scrcpy archive inventory.'}
+        foreach($entry in $entries){
+            if($entry.FullName -cnotmatch ('^'+[regex]::Escape($Release.Name)+'/[A-Za-z0-9_.-]+$')){throw 'Unexpected scrcpy archive path.'}
             $name=[IO.Path]::GetFileName($entry.FullName)
-            if ($name -in @('.','..') -or $seen.ContainsKey($name) -or $entry.Length -gt 40000000) {throw 'Invalid scrcpy archive entry.'}
-            $seen[$name]=$true;$total+=$entry.Length
+            if($name -cnotin @($Release.Files.Keys) -or $seen.ContainsKey($name)){throw 'Unexpected or repeated scrcpy archive file.'}
+            $seen[$name]=$true;$expected=$Release.Files[$name]
+            if($entry.Length -ne $expected.Bytes){throw 'Unexpected scrcpy archive file size.'}
+            $inputStream=$entry.Open();$sha=[Security.Cryptography.SHA256]::Create()
+            try{$hash=([BitConverter]::ToString($sha.ComputeHash($inputStream))).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose();$inputStream.Dispose()}
+            if($hash -cne $expected.Sha256){throw 'Unexpected scrcpy archive file content.'}
         }
-        if ($total -gt 120000000 -or -not $seen.ContainsKey('scrcpy.exe') -or -not $seen.ContainsKey('scrcpy-server') -or -not $seen.ContainsKey('LICENSE.txt')) {throw 'Incomplete scrcpy archive.'}
-        $destination=Join-Path $ToolsRoot $Release.Name
-        $created=$false
-        if (-not (Test-Path -LiteralPath $destination)) {$null=[IO.Directory]::CreateDirectory($ToolsRoot);$staging=Join-Path $ToolsRoot ($Release.Name+'-'+[guid]::NewGuid().ToString('N')+'.tmp');$null=[IO.Directory]::CreateDirectory($staging);$created=$true}
-        $writeRoot=if ($created) {$staging} else {$destination}
-        $actual=@(Get-ChildItem -LiteralPath $writeRoot -Force)
-        if (-not $created -and ($actual.Count -ne $entries.Count -or @($actual | Where-Object {$_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $seen.ContainsKey($_.Name)}).Count)) {throw 'The saved scrcpy folder contains unexpected files. It was left untouched.'}
-        foreach ($entry in $entries) {
-            Update-TidyUI;if ($script:CancelRequested) {throw 'Scrcpy preparation stopped before launch.'}
-            $path=Join-Path $writeRoot ([IO.Path]::GetFileName($entry.FullName));$inputStream=$entry.Open()
-            try {
-                if ($created) {$output=[IO.File]::Open($path,[IO.FileMode]::CreateNew);try {$inputStream.CopyTo($output)} finally {$output.Dispose()}}
-                else {
-                    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -ne $entry.Length) {throw 'Saved scrcpy files changed. Nothing was launched.'}
-                    $sha=[Security.Cryptography.SHA256]::Create();try {$expected=([BitConverter]::ToString($sha.ComputeHash($inputStream))).Replace('-','').ToLowerInvariant()} finally {$sha.Dispose()}
-                    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) {throw 'Saved scrcpy files changed. Nothing was launched.'}
-                }
-            } finally {$inputStream.Dispose()}
+        $destination=Join-Path $ToolsRoot $Release.Name;Assert-ScrcpySafePath $destination
+        if(Test-Path -LiteralPath $destination){Assert-ScrcpyFolder $destination $Release;return $destination}
+        $null=[IO.Directory]::CreateDirectory($ToolsRoot);Assert-ScrcpySafePath $ToolsRoot
+        $staging=Join-Path $ToolsRoot ($Release.Name+'-'+[guid]::NewGuid().ToString('N')+'.tmp')
+        Assert-ScrcpySafePath $staging
+        if(Test-Path -LiteralPath $staging){throw 'An unexpected TV controls staging folder already exists.'}
+        $null=[IO.Directory]::CreateDirectory($staging);Assert-ScrcpySafePath $staging
+        foreach($entry in $entries){
+            Update-TidyUI;if($script:CancelRequested){throw 'Scrcpy preparation stopped before launch.'}
+            $path=Join-Path $staging ([IO.Path]::GetFileName($entry.FullName));Assert-ScrcpySafePath $path
+            $inputStream=$entry.Open()
+            try{$output=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);$written.Add($path);try{$inputStream.CopyTo($output)}finally{$output.Dispose()}}finally{$inputStream.Dispose()}
         }
-        if ($created) {[IO.Directory]::Move($staging,$destination);$staging=''}
-        return $destination
-    } finally {$zip.Dispose();if ($staging -and (Test-Path -LiteralPath $staging)) {Remove-Item -LiteralPath $staging -Recurse -Force}}
+        Assert-ScrcpyFolder $staging $Release;Assert-ScrcpySafePath $destination
+        [IO.Directory]::Move($staging,$destination);$staging=''
+        Assert-ScrcpyFolder $destination $Release;return $destination
+    }finally{
+        $zip.Dispose()
+        if($staging -and (Test-Path -LiteralPath $staging)){
+            # Clean only files we actually created, never an unexpected tree.
+            try{Assert-ScrcpySafePath $staging;foreach($file in $written){if(Test-Path -LiteralPath $file -PathType Leaf){Assert-ScrcpySafePath $file;[IO.File]::Delete($file)}};[IO.Directory]::Delete($staging,$false)}catch{}
+        }
+    }
 }
-function Get-LocalScrcpyFolder([string]$AdbPath) {
+function Get-LocalScrcpyFolder([string]$AdbPath,$Release) {
     if (-not $AdbPath -or -not (Test-Path -LiteralPath $AdbPath -PathType Leaf)) {return ''}
     $folder=Split-Path -Parent ([IO.Path]::GetFullPath($AdbPath))
-    if (-not (Test-Path -LiteralPath (Join-Path $folder 'scrcpy.exe') -PathType Leaf)) {return ''}
-    if (-not (Test-Path -LiteralPath (Join-Path $folder 'scrcpy-server') -PathType Leaf)) {throw 'scrcpy.exe is beside adb.exe but scrcpy-server is missing. Extract the complete scrcpy package into that folder.'}
-    return $folder
+    # Never run a neighbouring executable to identify its version. Only the
+    # exact complete reviewed publisher folder is eligible for reuse.
+    if(-not (Test-Path -LiteralPath (Join-Path $folder 'scrcpy.exe') -PathType Leaf)){return ''}
+    try{Assert-ScrcpyFolder $folder $Release;return $folder}catch{Write-TidyLog 'The existing adjacent TV controls folder was not the reviewed release; left untouched.';return ''}
 }
-function Get-ScrcpyHelp([string]$Folder,[string]$AdbPath) {
-    $info=New-Object Diagnostics.ProcessStartInfo;$info.FileName=Join-Path $Folder 'scrcpy.exe';$info.WorkingDirectory=$Folder;$info.Arguments='--help'
-    $info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true;$info.EnvironmentVariables['ADB']=[IO.Path]::GetFullPath($AdbPath)
-    $process=New-Object Diagnostics.Process;$process.StartInfo=$info
-    try {
-        if (-not $process.Start()) {throw 'Could not read installed scrcpy options.'}
-        $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync();$watch=[Diagnostics.Stopwatch]::StartNew()
-        while (-not $process.WaitForExit(70)) {Update-TidyUI;if ($script:CancelRequested -or $watch.Elapsed.TotalSeconds -gt 5) {$process.Kill();throw 'Reading installed scrcpy options stopped or timed out.'}}
-        $text=$stdout.GetAwaiter().GetResult()+$stderr.GetAwaiter().GetResult()
-        if ($process.ExitCode -ne 0 -or $text.Length -gt 1048576 -or $text -notmatch '(?m)--serial\b') {throw 'Installed scrcpy did not report its expected device selector.'}
-        return $text
-    } finally {$process.Dispose()}
-}
-function New-ScrcpyStartInfo([string]$Folder,[string]$Target,[string]$AdbPath,[string]$HelpText='') {
+function New-ScrcpyStartInfo([string]$Folder,[string]$Target,[string]$AdbPath,$Release) {
     $null=ConvertTo-NetworkTarget $Target -RequirePort
-    if (-not (Test-Path -LiteralPath $AdbPath -PathType Leaf)) {throw 'Choose the working adb.exe before starting scrcpy.'}
+    Assert-ScrcpyFolder $Folder $Release
+    Assert-ReviewedAdbPath $AdbPath
     $info=New-Object Diagnostics.ProcessStartInfo
     $info.FileName=Join-Path $Folder 'scrcpy.exe';$info.WorkingDirectory=$Folder
-    $args=@(('--serial='+$Target),'--no-audio','--max-size=1280','--max-fps=15','--video-bit-rate=2M','--no-clipboard-autosync','--window-title=Fire TV Tidy - TV controls')
-    if ($HelpText) {
-        $args=@($args | Where-Object {$name=($_ -split '=',2)[0];$HelpText -match ([regex]::Escape($name)+'\b')})
-        if ($HelpText -notmatch '--video-bit-rate\b' -and $HelpText -match '--bit-rate\b') {$args+=@('--bit-rate=2M')}
-    }
+    $args=@(('--serial='+$Target),'--no-audio','--max-size=1280','--max-fps=15','--video-bit-rate=2M','--no-clipboard-autosync','--window-title=Dwell Manager - TV controls')
     $info.Arguments=($args | ForEach-Object {ConvertTo-ProcessArgument $_}) -join ' '
     $info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
+    Set-ReviewedAdbProcessEnvironment $info
     $info.EnvironmentVariables['ADB']=[IO.Path]::GetFullPath($AdbPath)
     $info.EnvironmentVariables['SCRCPY_SERVER_PATH']=Join-Path $Folder 'scrcpy-server'
     return $info
 }
 function Start-CheckedScrcpy($Scan,[string]$DataRoot,$Release) {
+    $Release=Resolve-TrustedScrcpyRelease $Release
+    Assert-ReviewedAdbPath $script:AdbPath
     Assert-ExpectedDeviceIdentity $Scan.Identity
-    if ($script:CancelRequested) {return}
+    if($script:CancelRequested){return}
     $existing=Get-Variable ScrcpyProcess -Scope Script -ErrorAction SilentlyContinue
     if ($null -ne $existing -and $null -ne $existing.Value -and -not $existing.Value.HasExited) {throw 'A TV controls window is already running. Close it before starting another.'}
-    $folder=Get-LocalScrcpyFolder $script:AdbPath;$helpText=''
-    if ($folder) {$helpText=Get-ScrcpyHelp $folder $script:AdbPath;Write-TidyLog ('Using installed scrcpy: '+(Join-Path $folder 'scrcpy.exe')+'. No download.')}
-    else {
-        if ($null -eq $Release) {throw 'scrcpy.exe was not found beside the chosen adb.exe. No download was requested.'}
-        $archive=Get-PinnedScrcpyArchive (Join-Path $DataRoot 'Downloads') $Release;$folder=Expand-CheckedScrcpy $archive (Join-Path $DataRoot 'Tools') $Release
-    }
+    $folder=Get-LocalScrcpyFolder $script:AdbPath $Release
+    if($folder){Write-TidyLog 'Using an existing byte-verified scrcpy 5.0.1 folder. No download.'}
+    else{$archive=Get-PinnedScrcpyArchive (Join-Path $DataRoot 'Downloads') $Release;$folder=Expand-CheckedScrcpy $archive (Join-Path $DataRoot 'Tools') $Release}
     Assert-ExpectedDeviceIdentity $Scan.Identity
-    if ($script:CancelRequested) {return}
-    $info=New-ScrcpyStartInfo $folder $script:Target $script:AdbPath $helpText
-    $process=New-Object Diagnostics.Process;$process.StartInfo=$info
-    if (-not $process.Start()) {$process.Dispose();throw 'Scrcpy did not start.'}
-    $script:ScrcpyProcess=$process
-    $script:ScrcpyOutput=$process.StandardOutput.ReadToEndAsync();$script:ScrcpyError=$process.StandardError.ReadToEndAsync()
-    if (Get-Variable ScrcpyTimer -Scope Script -ErrorAction SilentlyContinue) {$script:ScrcpyTimer.Start()}
-    Write-TidyLog 'TV controls opened for the selected network TV using the chosen ADB. Close the window to stop mirroring. Resolution and density stay as they are. scrcpy errors appear in Activity.'
+    if($script:CancelRequested){return}
+    # Reverify every file (including side-by-side DLLs) and chosen ADB just
+    # before starting the exact reviewed binary. No unreviewed --help process.
+    $locks=@();$adbLease=$null;$process=$null;$started=$false
+    try{
+        # Hold reviewed files read-only for the lifetime of our own session.
+        $locks+=@(Open-CheckedScrcpyFolder $folder $Release)
+        $adbLease=Open-ReviewedAdbPath $script:AdbPath
+        $info=New-ScrcpyStartInfo $folder $script:Target $script:AdbPath $Release
+        $process=New-Object Diagnostics.Process;$process.StartInfo=$info
+        if(-not $process.Start()){throw 'Scrcpy did not start.'}
+        $started=$true;$script:ScrcpyProcess=$process
+        $script:ScrcpyFileLocks=$locks;$locks=@();$script:ScrcpyAdbLease=$adbLease;$adbLease=$null
+        $script:ScrcpyOutput=$process.StandardOutput.ReadToEndAsync();$script:ScrcpyError=$process.StandardError.ReadToEndAsync()
+        if(Get-Variable ScrcpyTimer -Scope Script -ErrorAction SilentlyContinue){$script:ScrcpyTimer.Start()}
+    }catch{
+        if($started){Stop-DwellOwnedScreenControls}elseif($process){$process.Dispose()}
+        throw
+    }finally{foreach($handle in $locks){if($handle){$handle.Dispose()}};Close-ReviewedAdbPath $adbLease}
+    Write-TidyLog 'TV controls opened for the selected network TV using the chosen verified ADB. Close the window or Dwell Manager to stop mirroring. Resolution and density stay as they are. scrcpy errors appear in Activity.'
+}
+function Release-DwellScrcpyFileLocks {
+    $v=Get-Variable ScrcpyFileLocks -Scope Script -ErrorAction SilentlyContinue
+    if($null -ne $v){foreach($handle in @($v.Value)){if($handle){$handle.Dispose()}};$script:ScrcpyFileLocks=@()}
+    $adbLease=Get-Variable ScrcpyAdbLease -Scope Script -ErrorAction SilentlyContinue
+    if($null -ne $adbLease){Close-ReviewedAdbPath $adbLease.Value;$script:ScrcpyAdbLease=$null}
+}
+function Stop-DwellOwnedScreenControls {
+    # Never identify or stop another process by name; only the Process object
+    # originally started by this manager. Close our own capture when Dwell closes.
+    $v=Get-Variable ScrcpyProcess -Scope Script -ErrorAction SilentlyContinue
+    try{
+        if($null -ne $v -and $null -ne $v.Value){
+            $owned=$v.Value
+            if(-not $owned.HasExited){$null=$owned.CloseMainWindow();if(-not $owned.WaitForExit(1500)){$owned.Kill();$null=$owned.WaitForExit(1500)}}
+        }
+    }catch{try{Write-TidyLog 'Our TV controls window could not be closed automatically. Close that window directly.'}catch{}}
+    finally{if($null -ne $v -and $null -ne $v.Value){$v.Value.Dispose();$script:ScrcpyProcess=$null};Release-DwellScrcpyFileLocks}
 }
 function Complete-ScrcpySession {
     $v=Get-Variable ScrcpyProcess -Scope Script -ErrorAction SilentlyContinue
     if ($null -eq $v -or $null -eq $v.Value) {return $true}
     if (-not $v.Value.HasExited) {return $false}
-    $code=$v.Value.ExitCode;$reply=$script:ScrcpyOutput.GetAwaiter().GetResult()+"`r`n"+$script:ScrcpyError.GetAwaiter().GetResult()
-    if ($reply.Length -gt 12000) {$reply=$reply.Substring($reply.Length-12000)}
-    $v.Value.Dispose();$script:ScrcpyProcess=$null;Write-TidyLog ('scrcpy closed; exit '+$code+".`r`n"+$reply.Trim());return $true
+    try{
+        $code=$v.Value.ExitCode;$reply=$script:ScrcpyOutput.GetAwaiter().GetResult()+"`r`n"+$script:ScrcpyError.GetAwaiter().GetResult()
+        if($reply.Length -gt 12000){$reply=$reply.Substring($reply.Length-12000)}
+        Write-TidyLog ('scrcpy closed; exit '+$code+".`r`n"+$reply.Trim())
+    }finally{$v.Value.Dispose();$script:ScrcpyProcess=$null;Release-DwellScrcpyFileLocks}
+    return $true
 }

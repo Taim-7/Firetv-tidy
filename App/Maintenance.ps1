@@ -178,6 +178,7 @@ function Invoke-MaintenancePlan($Scan,$Operations,[string]$BackupRoot) {
     foreach ($op in $Operations) {
         Assert-MaintenanceOperation $op
         if ($op.Kind -ceq 'FilterDisplay') {throw 'New filter display trials are withdrawn. The older records remain readable for recovery and Undo.'}
+        if ($op.Name -cin @('secure/enabled_accessibility_services','secure/accessibility_enabled')) {throw 'Accessibility must be selected in the TV settings by the user. No new accessibility plan can be applied. Previously saved Undo records remain available.'}
         if ($op.Status -ne 'Pending' -or $op.UndoStatus -ne '') {throw 'An old settings plan cannot be applied again. Read the TV and create a fresh review.'}
         if ($seen.ContainsKey($op.Name)) {throw 'Duplicate setting in the plan.'};$seen[$op.Name]=$true
     }
@@ -315,6 +316,244 @@ function Test-ProjectivyHomeButton($ExpectedIdentity,[ValidateRange(0,15)][int]$
     $lines+=@('This is one observation. It does not prove the official default, delay-free switching, future Home presses or autostart. Test a real restart separately.')
     return $lines -join "`r`n"
 }
+# Read-only Home capability assessment. A resolver is not a confirmed usable picker.
+function ConvertTo-DwellHomeComponents($Reply) {
+    if ($null -eq $Reply -or $Reply.Code -ne 0 -or $Reply.Error -or $Reply.Out -match '(?i)(error:|permission deni|exception|unknown command|no activit)') {return @()}
+    $found=New-Object 'System.Collections.Generic.List[string]'
+    foreach ($line in ($Reply.Out -split "`n")) {
+        $v=$line.Trim()
+        if ($v -cmatch '\A[A-Za-z][A-Za-z0-9_.]{0,159}/[A-Za-z_.$][A-Za-z0-9_.$]{0,159}\z' -and -not $found.Contains($v)) {$found.Add($v)}
+        if ($found.Count -ge 32) {break}
+    }
+    return @($found.ToArray())
+}
+function ConvertTo-DwellActivityKey([string]$Component) {
+    if ($Component -cnotmatch '\A([A-Za-z][A-Za-z0-9_.]{0,159})/([A-Za-z_.$][A-Za-z0-9_.$]{0,159})\z') {return ''}
+    $package=$Matches[1];$class=$Matches[2]
+    if ($class.StartsWith('.')) {$class=$package+$class}
+    return ($package+'/'+$class)
+}
+function Test-DwellHomeComponent([string]$Component) {
+    $key=ConvertTo-DwellActivityKey $Component
+    return ($key -cin @('org.firetvtidy.apps/org.firetvtidy.apps.MainActivity','org.firetvtidy.apps/org.firetvtidy.apps.HomeAlias'))
+}
+function ConvertTo-DwellHomeFeature($Reply) {
+    if ($null -eq $Reply -or $Reply.Code -ne 0 -or $Reply.Error -or $Reply.Out -match '(?i)(error:|permission deni|exception|unknown command)' -or $Reply.Out.Length -gt 262144) {return 'Unavailable'}
+    $features=@(($Reply.Out -split "`n") | ForEach-Object {$_.Trim()} | Where-Object {$_ -cmatch '^feature:[A-Za-z0-9_.]+(?:=[A-Za-z0-9_.-]+)?$'})
+    if (-not $features.Count) {return 'Unavailable'}
+    if (@($features | Where-Object {$_ -cmatch '^feature:android\.software\.home_screen(?:=\d+)?$'}).Count) {return 'Reported'}
+    return 'Not reported'
+}
+function Resolve-DwellTrustedSettings([string]$Action,$Authorities) {
+    if($Action -cnotin @('android.settings.HOME_SETTINGS','android.settings.MANAGE_DEFAULT_APPS_SETTINGS','android.settings.ACCESSIBILITY_SETTINGS')){throw 'Unknown system settings check.'}
+    Assert-ScanContinue
+    $r=Invoke-TV ('cmd package resolve-activity --brief -a '+$Action) -AllowFailure -TimeoutSeconds 3
+    $pickers=@(ConvertTo-DwellHomeComponents $r)
+    if($pickers.Count -ne 1){return [pscustomobject]@{State='Not resolved';Component=''}}
+    $owner=($pickers[0] -split '/',2)[0]
+    if($owner -cnotin @('com.android.settings','com.amazon.tv.settings','com.amazon.tv.settings.v2','com.amazon.tv.launcher')){return [pscustomobject]@{State='Unconfirmed settings activity';Component=''}}
+    if(-not $Authorities.ContainsKey($owner)){
+        Assert-ScanContinue
+        $authority=Invoke-TV ('pm list packages -s --user 0 '+$owner) -AllowFailure -TimeoutSeconds 3
+        $Authorities[$owner]=($authority.Code -eq 0 -and -not $authority.Error -and -not ($authority.Out -match '(?i)(error:|permission deni|exception)') -and @(($authority.Out -split "`n") | ForEach-Object {$_.Trim()} | Where-Object {$_ -ceq ('package:'+$owner)}).Count -eq 1)
+    }
+    if(-not $Authorities[$owner]){return [pscustomobject]@{State='Unconfirmed system settings authority';Component=''}}
+    return [pscustomobject]@{State='Resolved (not opened)';Component=$pickers[0]}
+}
+function Get-DwellHomeCapability($Identity,$Scan=$null) {
+    # A short, read-only capability diagnostic. The already completed core scan is
+    # used only when its exact device/firmware identity matches. No TV app is opened.
+    if ($Identity.Manufacturer -ine 'Amazon' -or $Identity.Model -cnotmatch '^AFT[A-Za-z0-9_.-]{1,50}$') {throw 'Select a verified Fire TV first.'}
+    $oldWatch=$script:TidyReadOnlyWatch;$oldLimit=$script:TidyReadOnlyLimitSeconds
+    $script:TidyReadOnlyWatch=[Diagnostics.Stopwatch]::StartNew();$script:TidyReadOnlyLimitSeconds=12
+    try {Assert-SetupReady $Identity;return Get-DwellHomeCapabilityCore $Identity $Scan}
+    finally{$script:TidyReadOnlyWatch=$oldWatch;$script:TidyReadOnlyLimitSeconds=$oldLimit}
+}
+function Get-DwellHomeCapabilityCore($Identity,$Scan) {
+    $model=[string]$Identity.Model;$build=[string]$Identity.Build
+    if ($build -cnotmatch '^[-A-Za-z0-9._/]{1,64}$') {$build='unavailable'}
+    $result=[pscustomobject]@{Model=$model;Api=[int]$Identity.SDK;Build=$build;DefaultHome='Unavailable';Candidates=@();Picker='Not resolved';PickerComponent='';HomeFeature='Unavailable';StockCandidate=$false;StockComponent='';DwellCandidate=$false;Projectivy='Unknown';HomeOnFire='Unknown';DefaultAppsPicker='Not resolved';DefaultAppsComponent='';AccessibilityPicker='Not resolved';AccessibilityComponent='';RoleRoute='Not confirmed';HomeOnFireInstalled='Unknown';DwellInstalled='Unknown';RedirectRoute='Not confirmed';StartupHint='Not verified'}
+    $useScan=($null -ne $Scan -and $Scan.PSObject.Properties['Identity'] -and $Scan.Identity.Id -ceq $Identity.Id -and $Scan.Identity.Fingerprint -ceq $Identity.Fingerprint -and $Scan.PSObject.Properties['HomeResolverComponent'] -and $Scan.PSObject.Properties['ReportedHomeComponents'] -and $Scan.PSObject.Properties['AccessibilityPackages'] -and $Scan.PSObject.Properties['Rows'])
+    Assert-ScanContinue
+    $result.HomeFeature=ConvertTo-DwellHomeFeature (Invoke-TV 'pm list features' -AllowFailure -TimeoutSeconds 3)
+    if($useScan){
+        $homes=@(ConvertTo-DwellHomeComponents ([pscustomobject]@{Code=0;Error='';Out=[string]$Scan.HomeResolverComponent}));$result.Candidates=@(ConvertTo-DwellHomeComponents ([pscustomobject]@{Code=0;Error='';Out=($Scan.ReportedHomeComponents -join "`n")}))
+        $result.DwellInstalled=if(@($Scan.Rows|Where-Object Package -CEQ 'org.firetvtidy.apps').Count){'Listed'}else{'Not listed'}
+        $result.HomeOnFireInstalled=if(@($Scan.Rows|Where-Object Package -CEQ 'io.github.toolicious.homeonfire').Count){'Listed'}else{'Not listed'}
+        if($Scan.PSObject.Properties['AccessibilityReadSucceeded'] -and $Scan.AccessibilityReadSucceeded -eq $true){
+            $result.Projectivy=if('com.spocky.projengmenu' -cin @($Scan.AccessibilityPackages)){'Listed'}else{'Not listed'}
+            $result.HomeOnFire=if('io.github.toolicious.homeonfire' -cin @($Scan.AccessibilityPackages)){'Listed'}else{'Not listed'}
+        }
+    }else{
+        Assert-ScanContinue
+        $homes=@(ConvertTo-DwellHomeComponents (Invoke-TV 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure -TimeoutSeconds 3))
+        Assert-ScanContinue
+        $result.Candidates=@(ConvertTo-DwellHomeComponents (Invoke-TV 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure -TimeoutSeconds 3))
+        Assert-ScanContinue
+        $installed=Invoke-TV 'pm list packages --user 0' -AllowFailure -TimeoutSeconds 3
+        if($installed.Code -eq 0 -and -not $installed.Error){try{$names=ConvertFrom-PackageList $installed.Out;$result.DwellInstalled=if($names.ContainsKey('org.firetvtidy.apps')){'Listed'}else{'Not listed'};$result.HomeOnFireInstalled=if($names.ContainsKey('io.github.toolicious.homeonfire')){'Listed'}else{'Not listed'}}catch{}}
+        Assert-ScanContinue
+        $services=Invoke-TV 'settings get secure enabled_accessibility_services' -AllowFailure -TimeoutSeconds 3
+        if ($services.Code -eq 0 -and -not $services.Error -and $services.Out.Trim() -cmatch '^([A-Za-z0-9_.$/]+(?::[A-Za-z0-9_.$/]+)*|null)?$') {
+            $result.Projectivy=if($services.Out -cmatch '(?:^|:)com\.spocky\.projengmenu/[^:]+'){'Listed'}else{'Not listed'}
+            $result.HomeOnFire=if($services.Out -cmatch '(?:^|:)io\.github\.toolicious\.homeonfire/[^:]+'){'Listed'}else{'Not listed'}
+        }
+    }
+    if($homes.Count -eq 1){$result.DefaultHome=$homes[0]}
+    $result.DwellCandidate=(@($result.Candidates|Where-Object {Test-DwellHomeComponent $_}).Count -gt 0)
+    $stock=@($result.Candidates|ForEach-Object {ConvertTo-HomeActivityKey $_}|Where-Object {$_}|Select-Object -Unique)
+    $result.StockCandidate=($stock.Count -gt 0);if($stock.Count -eq 1){$result.StockComponent=[string]$stock[0]}
+    $authorities=@{}
+    $picker=Resolve-DwellTrustedSettings 'android.settings.HOME_SETTINGS' $authorities;$result.Picker=$picker.State;$result.PickerComponent=$picker.Component
+    $defaults=Resolve-DwellTrustedSettings 'android.settings.MANAGE_DEFAULT_APPS_SETTINGS' $authorities;$result.DefaultAppsPicker=$defaults.State;$result.DefaultAppsComponent=$defaults.Component
+    $access=Resolve-DwellTrustedSettings 'android.settings.ACCESSIBILITY_SETTINGS' $authorities;$result.AccessibilityPicker=$access.State;$result.AccessibilityComponent=$access.Component
+    Assert-ScanContinue
+    $master=Invoke-TV 'settings get secure accessibility_enabled' -AllowFailure -TimeoutSeconds 3
+    $suffix=if($master.Code -eq 0 -and -not $master.Error -and $master.Out.Trim() -ceq '1'){' (master on)'}elseif($master.Code -eq 0 -and -not $master.Error -and $master.Out.Trim() -ceq '0'){' (master off)'}else{' (master unknown)'}
+    if($result.Projectivy -ceq 'Listed'){$result.Projectivy+=$suffix};if($result.HomeOnFire -ceq 'Listed'){$result.HomeOnFire+=$suffix}
+    if($result.Api -ge 29 -and $result.StockCandidate -and $result.DefaultAppsPicker -ceq 'Resolved (not opened)'){$result.RoleRoute='Check on TV (standard recovery settings resolved; actual Home role unknown)'}
+    if($result.Api -in @(28,29,30)){$result.RedirectRoute=if($result.AccessibilityPicker -ceq 'Resolved (not opened)'){'Check ordinary TV Accessibility screen; usable toggle not confirmed'}else{'Ordinary Accessibility resolver unavailable; check TV Settings manually before considering helper'}}
+    Assert-SetupReady $Identity
+    return $result
+}
+function Get-DwellHomeSelectionOffer($Capability,[ValidateSet('Dwell','Amazon')][string]$Target='Dwell') {
+    if ($Capability.HomeFeature -cne 'Reported') {return [pscustomobject]@{CanOpen=$false;Reason='The standard Home screen feature was not reported. No normal picker is offered.'}}
+    if ($Capability.Picker -cne 'Resolved (not opened)' -or -not $Capability.PickerComponent) {return [pscustomobject]@{CanOpen=$false;Reason='The normal system Home picker was not resolved.'}}
+    if (-not $Capability.StockCandidate) {return [pscustomobject]@{CanOpen=$false;Reason='Amazon Home was not verified in the available Home candidates. Do not change Home until the stock return path is confirmed.'}}
+    if ($Target -ceq 'Dwell' -and -not $Capability.DwellCandidate) {return [pscustomobject]@{CanOpen=$false;Reason='Dwell is not currently reported as an eligible Home activity. After updating Dwell, open Settings > Set as Home on the TV, if visible (older Dwell: Manage apps > Set as Home). Complete the normal system confirmation yourself, then run Use Dwell as Home again and verify the Home button. If no Set as Home choice is offered, Dwell remains an ordinary app.'}}
+    return [pscustomobject]@{CanOpen=$true;Reason='The system picker and requested candidate are reported; a user selection and real Home-button check are still required.'}
+}
+function Format-DwellHomeCapability($Capability) {
+    $lines=@("$($Capability.Model) | Android API $($Capability.Api) | $($Capability.Build)",
+        ('System HOME resolver: '+$Capability.DefaultHome),
+        ('HOME screen feature: '+$Capability.HomeFeature),
+        ('Home picker: '+$Capability.Picker),
+        ('Default apps settings: '+$Capability.DefaultAppsPicker+' | Home role: '+$Capability.RoleRoute),
+        ('Accessibility settings: '+$Capability.AccessibilityPicker+' | Home on Fire installed: '+$Capability.HomeOnFireInstalled),
+        ('Amazon Home candidate: '+$(if($Capability.StockCandidate){'Listed'}else{'Not confirmed'})),
+        ('Dwell is a Home candidate: '+$(if($Capability.DwellCandidate){'Yes'}else{'No'})),
+        ('Projectivy service: '+$Capability.Projectivy+' | Home on Fire: '+$Capability.HomeOnFire))
+    if ($Capability.Candidates.Count) {$lines+=@('Home candidates: '+($Capability.Candidates -join ', '))}
+    $lines+=@('', 'A reported resolver, listed accessibility service or feature flag alone does not prove a physical Home press or a working picker.')
+    $offer=Get-DwellHomeSelectionOffer $Capability 'Dwell'
+    $lines+=@($offer.Reason)
+    if (-not $offer.CanOpen) {$lines+=@('Home on Fire is an optional user-controlled redirect, not a system default. No service or startup setting is switched on here.')}
+    return $lines -join [Environment]::NewLine
+}
+function Format-DwellHomeCompact($Capability) {
+    if($null -eq $Capability){return 'System Home: not checked'}
+    $system=if(Test-DwellHomeComponent $Capability.DefaultHome){'Dwell'}elseif((ConvertTo-HomeActivityKey $Capability.DefaultHome)){'Amazon Home'}elseif((ConvertTo-DwellActivityKey $Capability.DefaultHome) -clike 'com.spocky.projengmenu/*'){'Projectivy'}else{'unconfirmed'}
+    $hint=if($Capability.Projectivy -like 'Listed*' -and $Capability.Projectivy -notlike '*master off*'){' · Projectivy accessibility listed (override not verified)'}else{''}
+    $offer=Get-DwellHomeSelectionOffer $Capability 'Dwell'
+    $next=if($offer.CanOpen){' · System picker reported'}elseif($Capability.HomeFeature -ceq 'Reported' -and $Capability.Picker -ceq 'Resolved (not opened)' -and $Capability.StockCandidate){' · Check Dwell Settings > Set as Home'}else{' · Normal picker unavailable; check TV settings'}
+    return ('System Home: '+$system+$hint+$next)
+}
+function Format-DwellHomeGuide($Capability) {
+    $system=if(Test-DwellHomeComponent $Capability.DefaultHome){'Dwell'}elseif(ConvertTo-HomeActivityKey $Capability.DefaultHome){'Amazon Home'}elseif((ConvertTo-DwellActivityKey $Capability.DefaultHome) -clike 'com.spocky.projengmenu/*'){'Projectivy'}else{'Not confirmed'}
+    $offer=Get-DwellHomeSelectionOffer $Capability 'Dwell'
+    $normal=if($offer.CanOpen){'System Home picker reported; choose Dwell on the TV.'}elseif($Capability.RoleRoute -like 'Check on TV*'){'System Home role not confirmed. Check Dwell Settings for Set as Home or Choose Home.'}elseif($Capability.Picker -ceq 'Resolved (not opened)'){'Home picker reported, but Dwell is not confirmed as eligible. Check Dwell Settings for Set as Home.'}else{'Normal Home picker not confirmed. Check Dwell Settings for Set as Home if offered.'}
+    $access=if($Capability.AccessibilityPicker -ceq 'Resolved (not opened)'){'Accessibility settings reported; the actual service controls are not confirmed.'}else{'Accessibility settings not confirmed; check the normal TV screen manually.'}
+    $lines=@('System Home: '+$system,$normal,$access,'Home-button behaviour and startup: not verified.','',
+        'Keep Amazon Home installed. If changing Home, turn off Projectivy Override current launcher and Autostart on boot manually first. To restore a normal Home choice, select Amazon Home in the same system picker.')
+    if($Capability.Api -in @(28,29,30)){
+        $lines+=@('', 'If no normal Home choice is available, Home on Fire is a separate optional accessibility app. First confirm the ordinary Accessibility settings has working service toggles. If blank, blocked or inaccessible, stop. Use Home on Fire options… only after this check.',
+            'Choose Dwell in the helper. Keep long-press Home escape enabled and launch on boot disabled until Verify Home button… succeeds and genuine Amazon Home and Settings open normally. Then you may choose Launch on boot and test a restart. Startup is not proven by a Home press.',
+            'To undo the helper, switch off its service and Launch on boot. No service or startup setting is switched on here.')
+    }else{$lines+=@('The reviewed Home on Fire helper is not offered on this API.')}
+    return $lines -join [Environment]::NewLine
+}
+function Open-DwellAccessibilityScreen($Identity,[string]$ExpectedComponent) {
+    # User explicitly chose to open ordinary settings. Verify the current system
+    # resolver against the reviewed component; never navigate/select a toggle.
+    $expected=ConvertTo-DwellActivityKey $ExpectedComponent
+    if(-not $expected){throw 'The ordinary Accessibility screen has not been verified. Open TV Settings > Accessibility manually.'}
+    $oldWatch=$script:TidyReadOnlyWatch;$oldLimit=$script:TidyReadOnlyLimitSeconds
+    $script:TidyReadOnlyWatch=[Diagnostics.Stopwatch]::StartNew();$script:TidyReadOnlyLimitSeconds=8
+    try {Assert-SetupReady $Identity;$fresh=Resolve-DwellTrustedSettings 'android.settings.ACCESSIBILITY_SETTINGS' @{};Assert-SetupReady $Identity}
+    finally{$script:TidyReadOnlyWatch=$oldWatch;$script:TidyReadOnlyLimitSeconds=$oldLimit}
+    if($fresh.State -cne 'Resolved (not opened)' -or (ConvertTo-DwellActivityKey $fresh.Component) -cne $expected){throw 'The ordinary Accessibility settings resolver changed or is unavailable. No screen was opened. Use TV Settings > Accessibility manually.'}
+    Assert-SetupReady $Identity;Assert-ScanContinue
+    $reply=Invoke-TV ('am start -W -a android.settings.ACCESSIBILITY_SETTINGS -n '+$fresh.Component) -AllowFailure -TimeoutSeconds 10
+    Assert-SetupReady $Identity
+    if(-not (Test-FireTVSettingsReply $reply)){throw 'The TV refused opening ordinary Accessibility settings. Open it manually; no service or setting was changed.'}
+    $foreground=Get-TVForegroundActivity
+    Assert-SetupReady $Identity
+    if($foreground.State -ceq 'Reported' -and (ConvertTo-DwellActivityKey $foreground.Component) -ceq $expected){return 'Accessibility settings opened. Look at your TV and confirm that the normal service list and toggles are actually usable. No service was enabled.'}
+    return 'Accessibility open request was accepted, but the screen was not confirmed. Look at your TV. Only continue if the normal service list and toggles are usable; no service was enabled.'
+}
+function Open-DwellHomeSelection($Identity,[ValidateSet('Dwell','Amazon')][string]$Target,[string]$ExpectedPicker) {
+    Assert-SetupReady $Identity
+    $fresh=Get-DwellHomeCapability $Identity
+    $offer=Get-DwellHomeSelectionOffer $fresh $Target
+    if (-not $offer.CanOpen -or (ConvertTo-DwellActivityKey $fresh.PickerComponent) -cne (ConvertTo-DwellActivityKey $ExpectedPicker)) {throw 'The Home picker or its candidate list changed after review. No screen was opened. Check again.'}
+    # Use only the resolved normal system activity and do not press or select anything in it.
+    Assert-SetupReady $Identity
+    $answer=Invoke-TV ('am start -W -a android.settings.HOME_SETTINGS -n '+$fresh.PickerComponent) -TimeoutSeconds 15 -AllowFailure
+    Assert-SetupReady $Identity
+    if (-not (Test-FireTVSettingsReply $answer)) {throw 'The TV refused opening the normal Home picker. No Home setting was changed.'}
+    $key=ConvertTo-DwellActivityKey $fresh.PickerComponent
+    $foreground=Get-TVForegroundActivity
+    Assert-SetupReady $Identity
+    if ($foreground.State -ceq 'Reported' -and (ConvertTo-DwellActivityKey $foreground.Component) -ceq $key) {
+        return 'The resolved settings activity is in front. Check the TV for the actual Home choices, choose '+$Target+' yourself, then verify the Home button. No setting was selected by Dwell Manager.'
+    }
+    return 'The Home picker open request was accepted, but its foreground activity was not confirmed. Check the TV. If there is no normal Home choice, do not force it. No setting was selected.'
+}
+function Get-DwellHomeDestination($Foreground,[string]$ExpectedStock) {
+    if ($null -eq $Foreground -or $Foreground.State -cne 'Reported') {return 'Unconfirmed'}
+    if (Test-DwellHomeComponent $Foreground.Component) {return 'Dwell'}
+    $activity=ConvertTo-DwellActivityKey $Foreground.Component
+    if ($activity -ceq 'com.spocky.projengmenu/com.spocky.projengmenu.ui.home.MainActivity') {return 'Projectivy Home'}
+    if ($ExpectedStock -and (ConvertTo-HomeActivityKey $Foreground.Component) -ceq (ConvertTo-HomeActivityKey $ExpectedStock)) {return 'Amazon Home'}
+    return 'Unconfirmed'
+}
+function Test-DwellHomeButton($Identity,[ValidateRange(4,30)][int]$Samples=11,[ValidateRange(0,5000)][int]$DelayMs=900) {
+    Assert-SetupReady $Identity
+    $stock=Get-StockFireHomeActivity $Identity
+    Assert-SetupReady $Identity
+    # A verified settings screen is a known starting point outside either launcher.
+    Open-FireTVSettings $Identity
+    $before=Get-FireTVSettingsObservation $Identity
+    if ($before.State -cne 'Confirmed') {throw 'A Settings screen outside Dwell was not confirmed. No Home key was sent.'}
+    Assert-SetupReady $Identity
+    Send-TVButton 'Home'
+    $streak=0;$lastKey='';$last='Unconfirmed';$after=$null;$counts=@{Dwell=0;'Amazon Home'=0;'Projectivy Home'=0;Unconfirmed=0;Ambiguous=0;Unavailable=0}
+    for ($i=0;$i -lt $Samples;$i++) {
+        Assert-SetupReady $Identity
+        $after=Get-TVForegroundActivity
+        $last=Get-DwellHomeDestination $after $stock
+        $counts[$last]++
+        if($after.State -in @('Ambiguous','Unavailable')){$counts[$after.State]++}
+        $key=if ($null -ne $after) {ConvertTo-DwellActivityKey $after.Component} else {''}
+        if ($last -ne 'Unconfirmed' -and $key -and $key -ceq $lastKey) {$streak++}
+        elseif ($last -ne 'Unconfirmed' -and $key) {$streak=1}
+        else {$streak=0}
+        $lastKey=$key
+        if ($i+1 -lt $Samples) {
+            $clock=[Diagnostics.Stopwatch]::StartNew()
+            while ($clock.ElapsedMilliseconds -lt $DelayMs) {Update-TidyUI;if ($script:CancelRequested) {throw 'Home-button check stopped; no destination is claimed.'};[Threading.Thread]::Sleep(30)}
+        }
+    }
+    Assert-SetupReady $Identity
+    $default='Unavailable';$resolved=@(ConvertTo-DwellHomeComponents (Invoke-TV 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure))
+    if ($resolved.Count -eq 1) {$default=$resolved[0]}
+    Assert-SetupReady $Identity
+    return [pscustomobject]@{Destination=$(if($streak -ge 4){$last}else{'Unconfirmed'});FinalComponent=$lastKey;StableFinalSamples=$streak;Samples=$Samples;MinimumObservationMs=($Samples-1)*$DelayMs;Resolver=$default;Observations=$counts;StockObservedCandidate=$stock}
+}
+function Format-DwellHomeButtonResult($Result) {
+    $duration=[Math]::Round($Result.MinimumObservationMs/1000.0,1)
+    $lines=@('Home-button check from Fire TV Settings:',('Final stable destination: '+$Result.Destination),('Observed for at least '+$duration+' seconds; '+$Result.StableFinalSamples+' final matching activity samples.'),('System HOME resolver: '+$Result.Resolver))
+    if ($Result.Destination -ceq 'Dwell') {
+        if (Test-DwellHomeComponent $Result.Resolver) {$lines+=@('Dwell reached the foreground and is also the reported resolver. This is one observed Home press, not proof of future startup behaviour.')}
+        else {$lines+=@('Dwell reached the foreground, but the system resolver is not confirmed as Dwell. A redirect may be responsible. This is not proof of a system default.')}
+    } elseif ($Result.Destination -ceq 'Projectivy Home') {$lines+=@('Projectivy is still reaching Home. Check its override and boot choice before trying Dwell.')}
+    elseif ($Result.Destination -ceq 'Amazon Home') {$lines+=@('Amazon Home opened. Dwell is not confirmed to handle this Home press.')}
+    else {$lines+=@('The destination was not stable or did not match a recognised launcher activity. Check the TV. No success is claimed.')}
+    if($Result.PSObject.Properties['Observations']){$o=$Result.Observations;$lines+=@('Samples: Dwell '+$o.Dwell+' | Amazon '+$o['Amazon Home']+' | Projectivy '+$o['Projectivy Home']+' | Unconfirmed '+$o.Unconfirmed+' (ambiguous '+$o.Ambiguous+', unavailable '+$o.Unavailable+').')}
+    $lines+=@('No Home, accessibility or boot setting was changed by this check. Use a physical Home press to confirm behaviour on your remote.')
+    return $lines -join [Environment]::NewLine
+}
+
 function Get-ProjectivyHomeReport {
     Assert-DeviceReady;$lines=New-Object 'System.Collections.Generic.List[string]';$identity=Get-DeviceIdentity
     $lines.Add("$($identity.Model), Android API $($identity.SDK)")
@@ -472,15 +711,33 @@ function Invoke-TidyUndo([string]$Path) {
 function Get-RestorableTidyOperations($Record) {
     return @($Record.Operations | Where-Object {$_.Status -notin @('Pending','Refused','Skipped') -and $_.UndoStatus -ne 'Restored'})
 }
+function Get-DwellRecoveryClass($Restorable) {
+    $classes=@(foreach($op in @($Restorable)){
+        if($null -eq $op){continue}
+        if($op.Kind -cin @('Package','HiddenPackage','ExperimentalPackage')){'Apps'}
+        elseif($op.Kind -ceq 'Setting' -and $op.Name -cin @('private_dns_mode','private_dns_specifier')){'DNS'}
+        else{'Settings'}
+    }) | Sort-Object -Unique
+    $classes=@($classes)
+    if($classes.Count -eq 0){return 'None'}
+    if($classes.Count -gt 1){return 'Combined'}
+    return [string]$classes[0]
+}
+function Test-DwellRecoveryClass([string]$Scope,[string]$Class) {
+    return (($Scope -ceq 'Apps' -and $Class -ceq 'Apps') -or
+        ($Scope -ceq 'DNS' -and $Class -ceq 'DNS') -or
+        ($Scope -ceq 'TV' -and $Class -cin @('Settings','Combined')))
+}
 function Get-SavedRecordIndex([string]$Root) {
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) {return @()}
     $records=@(foreach ($file in @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object {$_.Name -in @('changes.json','maintenance.json','setup.json')})) {
         try {
             $record=Read-TidyRecord $file.FullName
             $created=[DateTimeOffset]::Parse([string]$record.CreatedUtc,[Globalization.CultureInfo]::InvariantCulture)
-            $done=@(Get-RestorableTidyOperations $record).Count
+            $restorable=@(Get-RestorableTidyOperations $record);$done=$restorable.Count
+            $class=Get-DwellRecoveryClass $restorable
             $refused=@($record.Operations | Where-Object Status -eq 'Refused').Count
-            [pscustomobject]@{Label="$($created.LocalDateTime.ToString('dd MMM yyyy HH:mm')) | $($record.Identity.Model) | $done to check/restore | $refused refused";Path=$file.FullName;CreatedUtc=$created.UtcDateTime;DeviceId=$record.Identity.Id;Fingerprint=$record.Identity.Fingerprint;Remaining=$done}
+            [pscustomobject]@{Label="$($created.LocalDateTime.ToString('dd MMM yyyy HH:mm')) | $($record.Identity.Model) | $class changes | $done to check/restore | $refused refused";Path=$file.FullName;CreatedUtc=$created.UtcDateTime;DeviceId=$record.Identity.Id;Fingerprint=$record.Identity.Fingerprint;Remaining=$done;RecoveryClass=$class}
         } catch {Write-TidyLog "Unreadable record left untouched: $($file.FullName)"}
     })
     return @($records | Sort-Object CreatedUtc -Descending)
@@ -693,4 +950,65 @@ function Confirm-ProjectivyHome($Identity,[ValidateRange(0,15)][int]$WaitSeconds
     Write-AtomicJson (Join-Path $script:DataRoot ('Diagnostics/Projectivy-Home-'+$Identity.Id+'.json')) $result
     Write-TidyLog ('Home button observation: '+$(if ($confirmed) {'Projectivy launcher confirmed'} else {'not confirmed'})+' | '+$after.Component)
     return $result
+}
+
+# A direct request and a real Home-button test prove different things. Only trust the
+# specific HOME activity resolved for Amazon. Settings sometimes shares that package.
+function ConvertTo-HomeActivityKey([string]$Component) {
+    if ($Component -cnotmatch '^com\.amazon\.tv\.launcher/([A-Za-z_.$][A-Za-z0-9_.$]*)$') {return ''}
+    $name=$Matches[1];if ($name.StartsWith('.')) {$name='com.amazon.tv.launcher'+$name}
+    return ('com.amazon.tv.launcher/'+$name)
+}
+function Get-StockFireHomeActivity($Identity) {
+    $query='resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p com.amazon.tv.launcher'
+    foreach ($prefix in @('cmd package','pm')) {
+        Assert-SetupReady $Identity
+        $r=Invoke-TV ($prefix+' '+$query) -AllowFailure -TimeoutSeconds 5
+        $components=@(ConvertTo-DwellHomeComponents $r)
+        if($components.Count -eq 1){$found=ConvertTo-HomeActivityKey $components[0];if($found){return $found}}
+    }
+    # Some Fire OS package-shell builds reject -p. Only fall back when the normal
+    # current resolver itself is the exact stock Home activity; never guess a class.
+    Assert-SetupReady $Identity
+    $r=Invoke-TV 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure -TimeoutSeconds 5
+    $components=@(ConvertTo-DwellHomeComponents $r)
+    if($components.Count -eq 1){$found=ConvertTo-HomeActivityKey $components[0];if($found){return $found}}
+    return ''
+}
+function Confirm-StockFireHome($Identity,[string]$Expected,[int]$Samples=11,[int]$DelayMs=850) {
+    # Sample through the end; a redirect can take a short time to bring its screen back.
+    $expectedKey=ConvertTo-HomeActivityKey $Expected
+    if (-not $expectedKey) {return $false}
+    $streak=0
+    for ($i=0;$i -lt $Samples;$i++) {
+        Assert-SetupReady $Identity
+        $current=Get-TVForegroundActivity
+        if ($current.State -ceq 'Reported' -and (ConvertTo-HomeActivityKey $current.Component) -ceq $expectedKey) {$streak++} else {$streak=0}
+        if ($i+1 -lt $Samples) {
+            $clock=[Diagnostics.Stopwatch]::StartNew()
+            while ($clock.ElapsedMilliseconds -lt $DelayMs) {Update-TidyUI;if ($script:CancelRequested) {throw 'Home check stopped.'};[Threading.Thread]::Sleep(30)}
+        }
+    }
+    Assert-SetupReady $Identity
+    return ($streak -ge 2)
+}
+function Open-StockFireHome($Identity,[switch]$CheckButton) {
+    Assert-SetupReady $Identity
+    $expected=Get-StockFireHomeActivity $Identity
+    if ($CheckButton) {
+        Open-FireTVSettings $Identity
+        Assert-SetupReady $Identity
+        Send-TVButton 'Home'
+    } else {
+        Assert-SetupReady $Identity
+        $r=Invoke-TV 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -p com.amazon.tv.launcher' -TimeoutSeconds 15 -AllowFailure
+        if (-not (Test-FireTVSettingsReply $r)) {throw 'Fire OS refused to open Amazon Home. In Projectivy settings, open General and turn off Override current launcher.'}
+    }
+    if (-not (Confirm-StockFireHome $Identity $expected)) {
+        $m=if ($CheckButton) {'The Home button did not return to a verified Amazon Home screen.'} else {'Tidy could not confirm that Amazon Home stayed open.'}
+        throw ($m+' In Projectivy settings, turn off General > Override current launcher. If Home on Fire is enabled, switch it off there too. No app was removed.')
+    }
+    $message=if ($CheckButton) {'Home on your remote returned to Amazon Home from Settings.'} else {'Amazon Home opened. Your Home button setting was not changed.'}
+    Write-TidyLog $message
+    return $message
 }

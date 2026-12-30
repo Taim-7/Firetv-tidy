@@ -8,8 +8,8 @@ $setupIntro.Dock='Fill';$setupIntro.AutoSize=$false;$setupLayout.Controls.Add($s
 $setupButtons=New-Flow
 $findSetup=New-Button 'Read settings' 150
 $readAndroidOnly=New-Button 'Read Android settings only' 220
-$script:IncludeTvMenus=New-Object Windows.Forms.CheckBox;$script:IncludeTvMenus.Text='Include TV preferences';$script:IncludeTvMenus.AutoSize=$true;$script:IncludeTvMenus.Checked=$true;$script:IncludeTvMenus.Margin='7,9,6,4'
-$script:ShowSetupOther=New-Object Windows.Forms.CheckBox;$script:ShowSetupOther.Text='Show other results';$script:ShowSetupOther.AutoSize=$true;$script:ShowSetupOther.Checked=$false;$script:ShowSetupOther.Margin='7,9,6,4'
+$script:IncludeTvMenus=New-Object DwellCheckBox;$script:IncludeTvMenus.Text='Include TV preferences';$script:IncludeTvMenus.AutoSize=$true;$script:IncludeTvMenus.Checked=$true;$script:IncludeTvMenus.Margin='7,9,6,4'
+$script:ShowSetupOther=New-Object DwellCheckBox;$script:ShowSetupOther.Text='Show other results';$script:ShowSetupOther.AutoSize=$true;$script:ShowSetupOther.Checked=$false;$script:ShowSetupOther.Margin='7,9,6,4'
 $script:ControlsWhileBusy.Add($script:IncludeTvMenus);$script:ControlsWhileBusy.Add($script:ShowSetupOther)
 $tickSetup=New-Button 'Tick suggested' 145
 $clearSetup=New-Button 'Untick all' 105
@@ -19,6 +19,7 @@ $c=New-Object Windows.Forms.DataGridViewCheckBoxColumn;$c.Name='Tick';$c.HeaderT
 foreach ($spec in @(@('Label','Suggested change',42),@('Group','Area',18),@('Current','Current',12),@('Target','Set to',10),@('State','Read result',18))) {
     $c=New-Object Windows.Forms.DataGridViewTextBoxColumn;$c.Name=$spec[0];$c.HeaderText=$spec[1];$c.FillWeight=$spec[2];$c.ReadOnly=$true;$c.SortMode='NotSortable';$null=$script:SetupGrid.Columns.Add($c)
 };$script:SetupGrid.RowTemplate.Height=34;$setupLayout.Controls.Add($script:SetupGrid,0,2);$script:ControlsWhileBusy.Add($script:SetupGrid)
+Register-DwellGridDataErrors $script:SetupGrid 'AutoSetupGrid'
 $script:SetupDetails=New-Reader 'Click Read settings to load the available changes.';$setupLayout.Controls.Add($script:SetupDetails,0,3)
 $script:SetupCount=New-Text '';$script:SetupCount.Margin='6,3,6,3';$setupLayout.Controls.Add($script:SetupCount,0,4)
 $setupActions=New-Flow;$applySetup=New-Button 'Review and apply...' 190
@@ -46,7 +47,9 @@ function Show-AutoSetupRows {
     try {
         $script:SetupGrid.Rows.Clear()
         foreach ($row in @(Get-SetupRowsView $script:AutoSetupRows -ShowOtherResults:$script:ShowSetupOther.Checked)) {
-            $i=$script:SetupGrid.Rows.Add([object[]]@($row.Checked,$row.Label,$row.Group,$row.Current,$row.Target,$row.State));$view=$script:SetupGrid.Rows[$i];$view.Tag=$row
+            $i=$script:SetupGrid.Rows.Add();$view=$script:SetupGrid.Rows[$i];$view.Tag=$row
+            [DwellGridCellBridge]::SetChecked($view.Cells['Tick'],[bool]$row.Checked)
+            foreach($name in @('Label','Group','Current','Target','State')){[DwellGridCellBridge]::SetText($view.Cells[$name],[string]$row.$name)}
             $view.Cells['Label'].ToolTipText=$row.Note
             if ($row.State -ne 'Ready') {$view.Cells['Tick'].ReadOnly=$true;$view.Cells['Tick'].ToolTipText=$row.Note}
         }
