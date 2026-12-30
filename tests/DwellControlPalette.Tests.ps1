@@ -29,6 +29,6 @@ foreach($pattern in @('New-Object DwellProgress','\[DwellGridActionPainter\]::Se
 $main=Get-Content -LiteralPath (Join-Path $root 'App/FireTV-Tidy.ps1') -Raw
 if($main -notmatch '\$control.Enabled=-not \$Value' -or $main -notmatch '\$script:Stop.Enabled=\$Value'){throw 'Busy safety gating changed.'}
 Write-Output "$script:cases actual C# palette contrast cases and source route checks passed. Windows native painting not executed here."
-if($app -notmatch '\$script:HideOff.Checked=\$false;' -or $app -notmatch '\$script:HideUnavailable.Checked=\$false;' -or $app -notmatch '\$script:Filter.SelectedItem=\x27All apps\x27'){throw 'Fresh All apps must show every genuinely scanned row, and Show all must reset filters.'}
+if($app -notmatch '\$script:HideOff.Checked=\$false;' -or $app -notmatch '\$script:HideUnavailable.Checked=\$false;' -or $app -notmatch '\$script:Filter.SelectedItem=\x27Apps\x27'){throw 'Reset filters must return to ordinary Apps without changing selected state.'}
 if($main -notmatch 'DwellIconDefinitions.ContainsKey\(\$key\)' -or $main -notmatch "DwellFallbackIcons\['blank'\]" -or $main -match 'DrawString\(\$letter'){throw 'Unknown app artwork must be honest blank and known artwork must use exact index.'}
-Write-Output 'Fresh All apps and authentic/blank image routes checked.'
+Write-Output 'Ordinary Apps reset and authentic/blank image routes checked.'

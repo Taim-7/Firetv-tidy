@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity name="FireTVTidy.Windows" version="2.16.34.0" processorArchitecture="amd64" type="win32" />
+  <assemblyIdentity name="FireTVTidy.Windows" version="2.16.35.0" processorArchitecture="amd64" type="win32" />
   <description>Fire TV Tidy</description>
   <dependency><dependentAssembly>
     <assemblyIdentity name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*" type="win32" />

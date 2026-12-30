@@ -17,8 +17,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Dwell Manager")]
 [assembly: AssemblyDescription("Fire TV setup, preview and recovery")]
 [assembly: AssemblyProduct("Dwell Manager")]
-[assembly: AssemblyVersion("2.16.34.0")]
-[assembly: AssemblyFileVersion("2.16.34.0")]
+[assembly: AssemblyVersion("2.16.35.0")]
+[assembly: AssemblyFileVersion("2.16.35.0")]
 
 internal static class Program
 {

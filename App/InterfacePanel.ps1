@@ -631,7 +631,7 @@ function Get-DwellManualStageSnapshot {
 }
 function Restore-DwellManualStage($Snapshot,$Fresh) {
     if($null -eq $Snapshot -or $null -eq $Fresh -or $Snapshot.Identity.Id -cne $Fresh.Identity.Id -or $Snapshot.Identity.Fingerprint -cne $Fresh.Identity.Fingerprint -or $Snapshot.Mode -cne [string]$script:ActionMode.SelectedItem){return}
-    Copy-EligibleSelection $Snapshot $Fresh $Snapshot.Mode
+    Copy-DwellReviewSelection $Snapshot $Fresh
 }
 function Format-DwellCleanupResult($Journal) {
     $done=@($Journal.Operations|Where-Object Status -CEQ 'Done')
@@ -782,17 +782,67 @@ function Import-PrivateTidyApk {
 }
 function Show-SelectedAppDetails {
     $row=Get-SelectedInventoryRow
-    if ($null -eq $row) {$script:Details.Text=if ($null -eq $script:Scan) {'Scan the selected TV to load its apps.'} elseif ($script:Grid.Rows.Count) {'Select an app for details.'} else {'No matching apps. Try fewer words or choose All apps. Your existing selections are unchanged.'};return}
+    if ($null -eq $row) {$script:Details.Text=if ($null -eq $script:Scan) {'Scan the selected TV to load its apps.'} elseif ($script:Grid.Rows.Count) {'Select an app for details.'} else {'No matching apps. Choose All apps for the complete inventory. Your selections are unchanged.'};return}
     $version=if ($row.Version) {'  |  Version '+$row.Version} else {''}
     $script:Details.Text="$($row.Label)  |  $(Get-DwellDisplayedAppState $row)  |  $($row.InstallType)$version`r`n$($row.Description)"
     $script:Tips.SetToolTip($script:Details,'Package: '+$row.Package+"`r`nSources: "+($row.Sources -join ', '))
 }
 # A focus change does not change package eligibility, staged selection or firmware.
+# Direct actions are driven by current selected/ticked apps, not by a hidden
+# row button or a restricted combo box. No TV reads occur on focus changes.
+function Start-DwellDirectReview([ValidateSet('Hide/disable','Uninstall user apps')][string]$Mode) {
+    if($script:Busy -or $null -eq $script:Scan){return}
+    $plan=Get-DwellDirectReviewSelection $script:Rows (Get-SelectedInventoryRow) $Mode
+    if(-not $plan.CanReview){Show-Problem $plan.Reason;return}
+    $names=@($plan.Packages)
+    Run-Task {Apply-Selection -AppsOnly -RequestedMode $Mode -RequestedPackages $names} $(if($Mode -ceq 'Uninstall user apps'){'Reviewing uninstall'}else{'Reviewing turn off'})
+}
+function Get-DwellSelectedPreinstalledCandidates {
+    if($null -eq $script:Scan){return @()}
+    $picked=Get-DwellDirectReviewSelection $script:Rows (Get-SelectedInventoryRow) 'Uninstall user apps'
+    if(-not $picked.Count -or @($picked.Packages|Where-Object {$_ -cnotin @($script:RetainedOptionalApps.Keys)}).Count){return @()}
+    $candidates=@(Get-DwellRetainedRemovalCandidates $script:Scan)
+    $match=@($candidates|Where-Object {$_.Package -cin $picked.Packages})
+    if($match.Count -ne $picked.Count){return @()}
+    return @($match.Package)
+}
+function Start-DwellSelectedPreinstalledReview {
+    if($script:Busy){return}
+    $names=@(Get-DwellSelectedPreinstalledCandidates)
+    if(-not $names.Count){Show-Problem 'Choose only optional preinstalled apps that meet the current candidate checks.';return}
+    Start-RetainedOptionalRemoval -Packages $names
+}
+function Update-DwellDirectReviewButtons {
+    if(-not (Get-Variable reviewUninstall -Scope Script -ErrorAction SilentlyContinue)){return}
+    $available=($null -ne $script:Scan -and -not $script:Busy)
+    $focused=Get-SelectedInventoryRow
+    $off=Get-DwellDirectReviewSelection $script:Rows $focused 'Hide/disable'
+    $remove=Get-DwellDirectReviewSelection $script:Rows $focused 'Uninstall user apps'
+    $method=if($null -ne $script:Scan -and $script:Scan.PSObject.Properties['PackageMethod']){[string]$script:Scan.PackageMethod}else{''}
+    $noun=if($off.UsesTicks){"selected ($($off.Count))"}else{'app'}
+    $apply.Text=if($method -ceq 'Hide'){"Hide $noun…"}else{"Disable $noun…"}
+    $reviewUninstall.Text="Uninstall $noun…"
+    $apply.Enabled=($available -and $off.CanReview)
+    $reviewUninstall.Enabled=($available -and $remove.CanReview)
+    $preinstalledAvailable=$false
+    if(Get-Variable reviewPreinstalled -Scope Script -ErrorAction SilentlyContinue){$preinstalled=@(Get-DwellSelectedPreinstalledCandidates);$preinstalledAvailable=($available -and $preinstalled.Count -gt 0);$reviewPreinstalled.Visible=$preinstalledAvailable;$reviewPreinstalled.Enabled=$preinstalledAvailable}
+    $script:Tips.SetToolTip($apply,$(if($off.CanReview){(Get-DwellActionPresentation 'Hide/disable' $method).Effect}else{$off.Reason}))
+    $script:Tips.SetToolTip($reviewUninstall,$(if($remove.CanReview){(Get-DwellActionPresentation 'Uninstall user apps' $method).Effect}else{$remove.Reason}))
+    if(Get-Variable appEffectHint -Scope Script -ErrorAction SilentlyContinue){
+        $appEffectHint.Text=if(-not $available){'Connect and scan to load apps.'}elseif(-not $off.Count){'Click one app or tick multiple apps. Choose a review action; nothing changes before confirmation.'}
+            elseif($off.CanReview -and $remove.CanReview){'Disable leaves app data; uninstall deletes app data. Choose the action you want to review.'}
+            elseif($preinstalledAvailable){'This is a preinstalled app. Check removal only for this TV user; restore needs verified retained firmware. Ordinary uninstall is unavailable.'}
+            elseif(-not $remove.CanReview){'Uninstall unavailable: '+$remove.Reason}
+            else{'Disable unavailable: '+$off.Reason}
+        if(Get-Command Update-DwellAppDetailsSizing -ErrorAction SilentlyContinue){Update-DwellAppDetailsSizing}
+    }
+}
 function Update-DwellFocusedAppActions {
     $selected=Get-SelectedInventoryRow
     $focused=Get-DwellFocusedAppAvailability $selected
     $appSettings.Enabled=($null -ne $script:Scan -and -not $script:Busy -and $focused.AppSettings -and (Test-DwellCurrentGridRow $selected))
     $copyPackage.Enabled=(-not $script:Busy -and $focused.Copy)
+    if(Get-Command Update-DwellDirectReviewButtons -ErrorAction SilentlyContinue){Update-DwellDirectReviewButtons}
 }
 function Test-DwellSelectedTrial {
     $row=Get-SelectedInventoryRow
@@ -818,8 +868,8 @@ function Update-InventoryActions($SelectionSummary=$null,$VisibleRows=$null) {
     $uninstall=([string]$script:ActionMode.SelectedItem -eq 'Uninstall user apps')
     $shown=if($null -ne $VisibleRows){@($VisibleRows)}else{@(foreach($viewRow in $script:Grid.Rows){$viewRow.Tag})}
     # Checkboxes change the stage without structural rerender; update mode options, never auto-switch here.
-    $null=Sync-DwellApplicableActionMode $shown $false
-    $pick=if($null -ne $SelectionSummary){$SelectionSummary}else{Get-DwellAppSelectionView $(if(Get-Command Get-DwellDisplayInventoryRows -ErrorAction SilentlyContinue){@(Get-DwellDisplayInventoryRows)}else{@($script:Rows)}) $shown ([string]$script:ActionMode.SelectedItem)}
+    $script:ActionMode.Enabled=$false
+    $pick=if($null -ne $SelectionSummary){$SelectionSummary}else{Get-DwellReviewSelectionView $(if(Get-Command Get-DwellDisplayInventoryRows -ErrorAction SilentlyContinue){@(Get-DwellDisplayInventoryRows)}else{@($script:Rows)}) $shown}
     $method=if($null -ne $script:Scan -and $script:Scan.PSObject.Properties['PackageMethod']){[string]$script:Scan.PackageMethod}else{''}
     $presentation=Get-DwellActionPresentation ([string]$script:ActionMode.SelectedItem) $method $pick.Selected
     # Format uses the actual selected device method, not a generic hide/disable label.
@@ -831,25 +881,20 @@ function Update-InventoryActions($SelectionSummary=$null,$VisibleRows=$null) {
     $script:Grid.Columns['RemoveAction'].HeaderText=(Get-DwellActionPresentation 'Uninstall user apps' $method).Column
     $script:Grid.AccessibleName='Verified TV apps and staged package actions. Uninstalled-for-user rows are read-only. Dwell Home visibility is separate.'
     # The Apps review cannot include DNS or animation settings, even if those legacy controls hold stale ticks.
-    $apply.Enabled=($available -and $pick.Selected -gt 0)
-    $suggested=if($available -and -not $uninstall){Get-SuggestedPackageSet $script:Rows $script:FeatureIds}else{@{}}
-    $suggest.Enabled=($available -and -not $uninstall -and $pick.Eligible -gt 0 -and @($script:Rows|Where-Object {$suggested.ContainsKey($_.Package) -and -not $_.Checked -and (Test-AppActionable $_)}).Count -gt 0)
+    # Review buttons are updated from focused or ticked selection below.
+    $suggested=if($available){Get-SuggestedPackageSet $script:Rows $script:FeatureIds}else{@{}}
+    $suggest.Enabled=($available -and $pick.Eligible -gt 0 -and @($script:Rows|Where-Object {$suggested.ContainsKey($_.Package) -and -not $_.Checked -and (Test-AppActionable $_)}).Count -gt 0)
     $tickVisible.Enabled=($available -and $pick.SelectRemaining -gt 0);$completeReview.Enabled=$available
     $clear.Enabled=($available -and $pick.Selected -gt 0)
     $showTicked.Enabled=($available -and $pick.Selected -gt 0)
     if(Get-Variable retainedAppsMenu -Scope Script -ErrorAction SilentlyContinue){$retainedAppsMenu.Enabled=$available}
-    $script:ActionMode.Enabled=($available -and $script:DwellApplicableActionModeCount -gt 1)
-    $apply.Text=$presentation.Review
+    $script:ActionMode.Enabled=$false
+    # Review buttons display their own action, independent of selection filter mode.
     $tickVisible.Text='Select shown'
-    $script:Tips.SetToolTip($tickVisible,'Select only eligible apps in this filtered list. Existing selections elsewhere stay selected.')
-    $apply.AccessibleName=$presentation.Review.TrimEnd('…')
-    $script:Tips.SetToolTip($apply,$presentation.Effect+' Nothing changes until explicit review and confirmation.')
-    if(Get-Variable appEffectHint -Scope Script -ErrorAction SilentlyContinue){
-        $appEffectHint.Text=if($pick.Selected -gt 0){$presentation.Effect}elseif($available){'Choose a TV action and select apps. Review before applying. '+$presentation.HomeOnly}else{'Connect and scan to load the installed apps.'}
-        if(Get-Command Update-DwellAppDetailsSizing -ErrorAction SilentlyContinue){Update-DwellAppDetailsSizing}
-    }
+    $script:Tips.SetToolTip($tickVisible,'Select apps with an available disable or uninstall action in this filtered list. Choose the action afterwards. Existing selections elsewhere stay selected.')
     if (-not [Windows.Forms.SystemInformation]::HighContrast) {
-        $apply.BackColor=if ($uninstall) {[Drawing.Color]::FromArgb(171,44,51)} else {[DwellPalette]::Primary}
+        $apply.BackColor=[DwellPalette]::Primary
+        if(Get-Variable reviewUninstall -Scope Script -ErrorAction SilentlyContinue){$reviewUninstall.BackColor=[DwellPalette]::Raised;$reviewUninstall.ForeColor=[DwellPalette]::Ink}
         $apply.ForeColor=[Drawing.Color]::White
     }
 }
@@ -980,7 +1025,7 @@ $script:HideUnavailable=New-Object DwellCheckBox;$script:HideUnavailable.Text='H
 $showAllApps=New-Button 'Reset filters' 104
 $filters.Controls.AddRange(@($clearSearch,$script:HideOff,$script:HideUnavailable,$showAllApps))
 $script:ControlsWhileBusy.Add($script:HideOff);$script:ControlsWhileBusy.Add($script:HideUnavailable)
-$script:Tips.SetToolTip($script:HideUnavailable,'Hide apps that cannot use the selected TV action. Choose a specific state filter to inspect those rows; Reset filters restores the complete view.')
+$script:Tips.SetToolTip($script:HideUnavailable,'Hide apps with no ordinary disable or uninstall action. Choose a specific state filter to inspect those rows; Reset filters returns to Apps; All apps shows the complete inventory.')
 $script:HideOff.Add_CheckedChanged({Show-Rows});$script:HideUnavailable.Add_CheckedChanged({Show-Rows})
 function Show-DwellSelectedApps {
     if($script:Busy){return}
@@ -991,7 +1036,7 @@ function Show-DwellSelectedApps {
 }
 function Reset-DwellInventoryFilters {
     $script:DwellFilterBatch=$true
-    try {$script:HideOff.Checked=$false;$script:HideUnavailable.Checked=$false;$script:Search.Text='';$script:Filter.SelectedItem='All apps'}
+    try {$script:HideOff.Checked=$false;$script:HideUnavailable.Checked=$false;$script:Search.Text='';$script:Filter.SelectedItem='Apps'}
     finally {$script:DwellFilterBatch=$false}
     Show-Rows
 }
@@ -1005,7 +1050,7 @@ $detailButtons.Controls.AddRange(@($appSettings,$copyPackage,$showTicked));$deta
 $script:Tips.SetToolTip($appSettings,'Open the selected app on the TV settings screen. Review Clear Cache there if needed. Clear Data deletes saved app information.')
 $script:Tips.SetToolTip($verifyRecord,'Checking a saved settings record opens Settings on the TV. Pause playback and leave the remote idle during that check.')
 $script:Tips.SetToolTip($refreshScan,'Refresh the app list and keep eligible selections for this TV.')
-$script:Tips.SetToolTip($script:Search,'Each word can match app name, package, category, state or description. Search respects the selected filters. Ctrl+F to focus, Esc to clear.')
+$script:Tips.SetToolTip($script:Search,'Search the selected view. Apps excludes known launchers and protected system entries. Choose All apps for everything. Ctrl+F to focus, Esc to clear.')
 $script:Grid.RowTemplate.Height=34;$script:Grid.Columns['Decision'].HeaderText='Suggestion'
 foreach ($column in $script:Grid.Columns) {$column.SortMode='NotSortable'}
 
@@ -1013,7 +1058,7 @@ foreach ($column in $script:Grid.Columns) {$column.SortMode='NotSortable'}
 $manual.Text='Optional animation and DNS choices. Use Settings for privacy preferences and Ad blocking for DNS status.'
 
 $refreshScan.Add_Click({Run-Task {
-    $fresh=Get-ReviewedDeviceScan;Copy-EligibleSelection $script:Scan $fresh ([string]$script:ActionMode.SelectedItem);Show-Scan $fresh
+    $fresh=Get-ReviewedDeviceScan;Copy-DwellReviewSelection $script:Scan $fresh;Show-Scan $fresh
     Write-TidyLog 'App list refreshed. Eligible selections kept.'
 } 'Refreshing TV apps'})
 $appSettings.Add_Click({$row=Get-SelectedInventoryRow;if ($appSettings.Enabled -and (Test-DwellCurrentGridRow $row)) {$name=$row.Package;Run-Task {Assert-CurrentScan;Open-InstalledAppSettings $script:Scan $name} 'Opening app settings'}})
@@ -1131,6 +1176,13 @@ function Set-TidyActionMenu($Button,[object[]]$Items) {
             $item.Enabled=($applicable -and -not $script:Busy -and (-not $item.Tag.NeedsScan -or $null -ne $script:Scan) -and ($null -eq $item.Tag.Target -or $item.Tag.Target.Enabled))
             if($null -ne $item.Tag.Applicable){$item.Available=$item.Enabled}
         }
+        $previous=$false;$pending=$null
+        foreach($item in $sender.Items){
+            if($item -is [Windows.Forms.ToolStripSeparator]){$item.Available=$false;$pending=$item;continue}
+            if(-not $item.Available){continue}
+            if($previous -and $null -ne $pending){$pending.Available=$true}
+            $pending=$null;$previous=$true
+        }
     })
     $Button.ContextMenuStrip=$menu
     $Button.Add_Click({param($sender,$event) $sender.ContextMenuStrip.Show($sender,(New-Object Drawing.Point(0,$sender.Height)))})
@@ -1229,7 +1281,7 @@ Add-DwellToolCard 'App maintenance' 'Read installed app settings and manage indi
 Add-DwellToolCard 'Control TV screen' 'Open screen mirroring and input controls using reviewed scrcpy.' {Run-Task {Start-TvScreenControls} 'Opening TV screen controls'}
 Add-DwellToolCard 'Restart TV…' 'Review a restart of the connected TV.' {Request-TVRestart}
 Add-DwellToolCard 'Media app watch…' 'Optional selected-TV watch until disconnected or stopped.' {Toggle-TidyMediaWatch}
-Add-DwellToolCard 'DNS and animation' 'Review advanced network and animation choices.' {Select-TidyPage $optionsTab}
+Add-DwellToolCard 'Advanced DNS & animation' 'Manual DNS and animation choices; use Ad blocking for provider testing.' {Select-TidyPage $optionsTab}
 Add-DwellToolCard 'Saved TV changes…' 'Review saved settings and combined changes for this TV and firmware.' {Open-DwellSavedChanges 'TV'} -Recovery
 
 $connection.Controls.Clear();$connection.WrapContents=$true
@@ -1278,7 +1330,7 @@ function Update-AppOptionsView {
     }
     $appOptions.Enabled=(-not $script:Busy)
     $appOptions.Text=if ($expanded) {'Hide filters'} else {'Filters…'}
-    if($changed){Queue-DwellResponsiveForm $script:Form}
+    if($changed){if(Get-Command Update-DwellInventoryScopeChoices -ErrorAction SilentlyContinue){Update-DwellInventoryScopeChoices};Queue-DwellResponsiveForm $script:Form}
 }
 $appOptions.Add_Click({$script:AppOptionsExpanded=(-not $script:AppOptionsExpanded);Update-AppOptionsView})
 $modeBar.Visible=$false
@@ -1288,15 +1340,15 @@ $script:Tips.SetToolTip($suggest,'Add all eligible suggestions for this TV to yo
 $appMenu=New-Button 'App tools…' 124
 $modeBar.Controls.AddRange(@((New-Text 'Sort'),$script:SortApps,$script:HideOff,$script:HideUnavailable))
 Set-TidyActionMenu $appMenu @(
-    (New-TidyMenuItem 'App details (show / hide)' {Toggle-DwellAppDetails} $null $true),
+    (New-TidyMenuItem 'Show or hide app details' {Toggle-DwellAppDetails} $null $true),
     (New-TidyMenuItem 'Other disable methods for selected app…' {$row=Get-SelectedInventoryRow;Start-ExperimentalPackageTrial -Package $row.Package} $null $true -Applicable {Test-DwellSelectedTrial}),
-    (New-TidyMenuItem 'Feature choices...' {Show-FeatureChoices} $featureChoices $true),
-    (New-TidyMenuItem 'Requested apps…' {Show-RequestedApps} $null $true),
-    (New-TidyMenuItem 'Install / restore apps…' {Run-Task {Start-RequestedAppSetup} 'Reviewing requested apps'} $null $true),
+    (New-TidyMenuItem 'Choose unused features…' {Show-FeatureChoices} $featureChoices $true),
+    (New-TidyMenuItem 'Find or identify an app…' {Show-RequestedApps} $null $true),
+    (New-TidyMenuItem 'Install missing requested apps…' {Run-Task {Start-RequestedAppSetup} 'Reviewing requested apps'} $null $true),
     $null,
     (New-TidyMenuItem 'Copy selected package' {$row=Get-SelectedInventoryRow;if ($null -ne $row) {[Windows.Forms.Clipboard]::SetText($row.Package)}} $copyPackage -Applicable {$copyPackage.Enabled}),
     $null,
-    (New-TidyMenuItem 'Recheck previously refused apps' {Run-Task {Assert-CurrentScan;Show-Scan (Get-DeviceScan -RetryPackageRefusals);Write-TidyLog 'Refusals can be reviewed again for this scan. No app changed.'}} $retryRefused $true),
+    (New-TidyMenuItem 'Recheck previously refused apps' {Run-Task {Assert-CurrentScan;Show-Scan (Get-DeviceScan -RetryPackageRefusals);Write-TidyLog 'Refusals can be reviewed again for this scan. No app changed.'}} $retryRefused $true -Applicable {($null -ne $script:Scan -and [bool]@($script:Rows|Where-Object {$_.PSObject.Properties['KnownRefused'] -and $_.KnownRefused}|Select-Object -First 1).Count)}),
     (New-TidyMenuItem 'Save installed-app report...' {Save-InstalledAppReport} $null $true),
     (New-TidyMenuItem 'Saved app changes…' {Open-DwellSavedChanges 'Apps'} $null $true -Applicable {Test-DwellRecoveryScopeAvailable 'Apps'}),
     (New-TidyMenuItem 'Open selected app settings on TV' {$row=Get-SelectedInventoryRow;if ($appSettings.Enabled -and (Test-DwellCurrentGridRow $row)) {$package=$row.Package;Run-Task {Assert-CurrentScan;Open-InstalledAppSettings $script:Scan $package} 'Opening app settings'}} $appSettings $true -Applicable {$appSettings.Enabled})
@@ -1429,7 +1481,7 @@ $simpleApps=New-Button 'Open Dwell' 164
 $stock=New-Button 'Amazon Home' 150
 $settingsNow=New-Button 'Fire TV Settings' 155
 $restoreStock=New-Button 'Restore Home...' 156
-$projectMenu=New-Button 'More launcher tools…' 183
+$projectMenu=New-Button 'Launcher tools…' 183
 $helperHome=New-Button 'Home on Fire options…' 198
 $helperHome.Add_Click({Show-HomeOnFireOptions})
 foreach ($control in @($simpleApps,$stock,$settingsNow,$restoreStock,$projectMenu,$helperHome)) {$script:MaintenanceControls.Add($control)}
@@ -1446,18 +1498,24 @@ $restoreStock.Add_Click({Run-Task {
     }
 } 'Restoring the Home button'})
 Set-TidyActionMenu $projectMenu @(
-    (New-TidyMenuItem 'Open Amazon Home' {Run-Task {Assert-CurrentScan;$m=Open-StockFireHome $script:Scan.Identity;$script:HomeStatus.Text=$m;$script:TaskOutcome=$m} 'Opening Amazon Home'} $null $true),
+    (New-TidyMenuItem 'Show installed launchers' {Show-DwellLauncherInventory} $null $true -Applicable {Test-DwellHasOtherLaunchers $script:Scan}),
+    (New-TidyMenuItem 'Open Amazon Home once' {Run-Task {Assert-CurrentScan;$m=Open-StockFireHome $script:Scan.Identity;$script:HomeStatus.Text=$m;$script:TaskOutcome=$m} 'Opening Amazon Home'} $null $true),
     (New-TidyMenuItem 'Open Fire TV Settings' {Run-Task {Assert-CurrentScan;Open-FireTVSettings $script:Scan.Identity;$script:TaskOutcome='Fire TV Settings opened.'} 'Opening Fire TV Settings'} $null $true),
     $null,
-    (New-TidyMenuItem 'Turn off Projectivy Home on TV…' {Run-Task {Review-HomeSetup $true}} $null $true),
-    (New-TidyMenuItem 'Open installed Projectivy' {Run-Task {Assert-CurrentScan;Open-KnownHomeApp 'com.spocky.projengmenu'} 'Opening installed Projectivy'} $null $true),
-    (New-TidyMenuItem 'Organise Projectivy tiles...' {Show-LauncherShelfGuide}),
-    (New-TidyMenuItem 'Open Projectivy Home settings…' {Run-Task {Review-HomeSetup $false}} $script:TryProjectivy $true),
-    (New-TidyMenuItem 'Install or update supplied Projectivy...' {Run-Task {Start-SuppliedProjectivyInstall}} $script:TryProjectivy $true),
-    (New-TidyMenuItem 'Add or open Fire TV Settings tile...' {Run-Task {Start-FireTVSettingsTile}} $null $true),
-    (New-TidyMenuItem 'Read Projectivy status' {Run-Task {Assert-CurrentScan;$script:HomeStatus.Text=Get-ProjectivyHomeReport}} $null $true),
-    (New-TidyMenuItem 'Other launcher apps…' {Select-TidyPage $script:LauncherTab} $null $true)
+    (New-TidyMenuItem 'Turn off Projectivy Home on TV…' {Run-Task {Review-HomeSetup $true}} $null $true -Applicable {Test-DwellHasOpenablePackage $script:Scan 'com.spocky.projengmenu'}),
+    (New-TidyMenuItem 'Open installed Projectivy' {Run-Task {Assert-CurrentScan;Open-KnownHomeApp 'com.spocky.projengmenu'} 'Opening installed Projectivy'} $null $true -Applicable {Test-DwellHasOpenablePackage $script:Scan 'com.spocky.projengmenu'}),
+    (New-TidyMenuItem 'Read Projectivy status' {Run-Task {Assert-CurrentScan;$script:HomeStatus.Text=Get-ProjectivyHomeReport}} $null $true -Applicable {Test-DwellHasInstalledPackage $script:Scan 'com.spocky.projengmenu'}),
+    (New-TidyMenuItem 'Open installed Home on Fire' {Run-Task {Assert-CurrentScan;Open-KnownHomeApp 'io.github.toolicious.homeonfire';$script:TaskOutcome='Open its settings on TV to turn its redirect off.'} 'Opening installed Home on Fire'} $null $true -Applicable {Test-DwellHasOpenablePackage $script:Scan 'io.github.toolicious.homeonfire'})
 )
+function Show-DwellLauncherInventory {
+    if($script:Busy -or -not (Test-DwellHasOtherLaunchers $script:Scan)){return}
+    Update-DwellInventoryScopeChoices
+    $script:DwellFilterBatch=$true
+    try{$script:Search.Text='';$script:Filter.SelectedItem='Launchers'}finally{$script:DwellFilterBatch=$false}
+    Show-Rows
+    Select-TidyPage $appsTab
+}
+
 $homeButtons.WrapContents=$true
 $homeHelp.Text='Home & startup    |    Set up Home checks what this TV supports. Choose the Home app yourself on the TV, then verify the Home button. Restore is always available when connected.'
 $homeHelp.TabStop=$false;$homeButtons.TabIndex=0;$homeHelp.TabIndex=1
@@ -1668,12 +1726,13 @@ $tabs.Add_Selecting({param($sender,$event) if($event.TabPage -eq $undoTab -and $
 $tabs.Add_SelectedIndexChanged({
     if($tabs.SelectedTab -eq $undoTab){$script:DwellRecoveryEntered=$true}
     elseif($script:DwellRecoveryEntered){Clear-DwellRecoveryContext}
+    if($tabs.SelectedTab -eq $appsTab -and (Get-Variable reviewUninstall -Scope Script -ErrorAction SilentlyContinue)){Update-DwellDirectReviewButtons}
     Update-DwellSidebar;if(Get-Variable taskConnectionTable -Scope Script -ErrorAction SilentlyContinue){Update-StartWorkspace};if(Get-Variable TaskStatus -Scope Script -ErrorAction SilentlyContinue){Update-TaskIndicator};Queue-DwellResponsiveForm $script:Form
 })
 # Direct app actions, never immediate changes. Select-all is limited to shown,
 # eligible rows; user can select the uninstall-candidate filter for hidden apps.
 $script:Grid.RowTemplate.Height=44;$script:Grid.RowTemplate.MinimumHeight=44
-$script:Grid.Columns['State'].HeaderText='Current';$script:Grid.Columns['Decision'].HeaderText='Proposed action';$script:Grid.Columns['Tick'].HeaderText='Select'
+$script:Grid.Columns['State'].HeaderText='Current';$script:Grid.Columns['Decision'].HeaderText='Selection';$script:Grid.Columns['Tick'].HeaderText='Select'
 $script:Grid.Columns['Tick'].Width=60;$script:Grid.Columns['HideAction'].HeaderText='Disable on TV';$script:Grid.Columns['HideAction'].Width=132
 $script:Grid.Columns['RemoveAction'].HeaderText='Uninstall for user';$script:Grid.Columns['RemoveAction'].Width=150
 $filters.WrapContents=$true;$filters.AutoScroll=$true
@@ -1703,18 +1762,29 @@ $script:ActionMode.AccessibleName='TV package action';$script:ActionMode.Width=2
 $modeBar.Controls.Clear()
 $modeBar.WrapContents=$true;$modeBar.Visible=$true
 $appSortLabel=New-Text 'Sort';$appSortLabel.Visible=$false
-$modeBar.Controls.AddRange(@((New-Text 'TV action'),$script:ActionMode,$tickVisible,$clear,$suggest,$appSortLabel,$script:SortApps,$script:HideOff,$script:HideUnavailable))
+$script:ActionMode.Visible=$false # internal legacy action state only
+$modeBar.Controls.AddRange(@($tickVisible,$clear,$suggest,$appSortLabel,$script:SortApps,$script:HideOff,$script:HideUnavailable))
 $modeBar.SetFlowBreak($suggest,$false)
 Update-AppOptionsView
 $retainedAppsMenu=New-Button 'Preinstalled apps…' 160
 Set-TidyActionMenu $retainedAppsMenu @(
-    (New-TidyMenuItem 'Check optional preinstalled removal…' {Start-RetainedOptionalRemoval} $null $true -Applicable {Test-DwellRetainedRemovalAvailable}),
-    (New-TidyMenuItem 'Keep removed list…' {Show-DwellKeepRemovedList} $null $true),
+    (New-TidyMenuItem 'Check optional preinstalled removal…' {Start-RetainedOptionalRemoval} $null $true -Applicable {(Test-DwellRetainedRemovalAvailable) -and -not @(Get-DwellSelectedPreinstalledCandidates).Count}),
+    (New-TidyMenuItem 'Saved removal reminders…' {Show-DwellKeepRemovedList} $null $true -Applicable {($null -ne $script:Scan -and (Get-DwellKeepRemoved $script:Scan.Identity $script:DataRoot).Count -gt 0)}),
     (New-TidyMenuItem 'Restore removed preinstalled app…' {Start-RetainedOptionalRestore} $null $true -Applicable {Test-DwellRetainedRestoreAvailable})
 )
 $script:Tips.SetToolTip($retainedAppsMenu,'Review eligible optional preinstalled apps separately from ordinary uninstall. Keep removed only remembers confirmed removals.')
 $retainedAppsMenu.Enabled=$false
-$actions.Controls.AddRange(@($apply,$retainedAppsMenu))
+$reviewUninstall=New-Button 'Uninstall app…' 208
+$reviewUninstall.AccessibleName='Review uninstall selected apps'
+$reviewUninstall.Enabled=$false
+$reviewUninstall.Add_Click({Start-DwellDirectReview 'Uninstall user apps'})
+$script:ControlsWhileBusy.Add($reviewUninstall)
+$apply.AccessibleName='Review disable selected apps'
+$reviewPreinstalled=New-Button 'Check selected preinstalled removal…' 246
+$reviewPreinstalled.Visible=$false;$reviewPreinstalled.Enabled=$false
+$reviewPreinstalled.Add_Click({Start-DwellSelectedPreinstalledReview})
+$script:ControlsWhileBusy.Add($reviewPreinstalled)
+$actions.Controls.AddRange(@($apply,$reviewUninstall,$reviewPreinstalled,$retainedAppsMenu))
 $showTicked.Text='Show selected apps';$showTicked.Width=148
 $script:Tips.SetToolTip($showTicked,'Show selected apps in the table. Does not open a confirmation or change the TV.')
 $apply.Width=250
@@ -1913,12 +1983,15 @@ function Start-DwellRestoreHome {
         return
     }
     if ($cap.HomeOnFire -like 'Listed*' -and $cap.HomeOnFire -notlike '*master off*') {
-        $script:HomeStatus.Text=(Format-DwellHomeCapability $cap)+"`r`n`r`nHome on Fire is listed. Open it on the TV and switch off its Accessibility service. Use its long-press Home escape to return to Amazon, then verify the Home button. If Projectivy still opens, use More launcher tools > Turn off Projectivy Home on TV. No service was changed automatically."
+        $script:HomeStatus.Text=(Format-DwellHomeCapability $cap)+"`r`n`r`nHome on Fire is listed. Open it on the TV and switch off its Accessibility service. Use its long-press Home escape to return to Amazon, then verify the Home button. If Projectivy still opens, use Launcher tools > Turn off Projectivy Home on TV. No service was changed automatically."
         $script:TaskOutcome='Turn off the optional redirect on the TV, then verify Home.'
         return
     }
-    # Keep recovery manual; opening Projectivy changes no preference.
-    Review-HomeSetup $true
+    # Keep recovery manual; only use the existing Projectivy route when the
+    # capability read reports it, not when a different launcher is present.
+    if($cap.Projectivy -like 'Listed*' -or (ConvertTo-DwellActivityKey $cap.DefaultHome) -clike 'com.spocky.projengmenu/*'){Review-HomeSetup $true;return}
+    $script:HomeStatus.Text=(Format-DwellHomeGuide $cap)+"`r`n`r`nNo separate launcher override was verified. Check the Home button and use Amazon Home recovery if needed. No setting changed."
+    $script:TaskOutcome='Home restoration not needed or not confirmed. No setting changed.'
 }
 $useDwellHome=New-Button 'Set up Home & startup…' 210
 $verifyDwellHome=New-Button 'Verify Home button…' 182
@@ -1926,10 +1999,10 @@ $useDwellHome.Add_Click({Run-Task {Start-DwellHomeGuide} 'Checking Home options'
 $verifyDwellHome.Add_Click({Run-Task {Start-DwellHomeButtonReview} 'Verifying Home button'})
 foreach ($control in @($useDwellHome,$verifyDwellHome)) {$script:MaintenanceControls.Add($control)}
 $homeButtons.Controls.Clear()
-$homeButtons.Controls.AddRange(@($useDwellHome,$verifyDwellHome,$simpleApps,$restoreStock,$helperHome,$projectMenu))
+$homeButtons.Controls.AddRange(@($useDwellHome,$verifyDwellHome,$simpleApps,$restoreStock,$projectMenu))
 Set-PrimaryAction $useDwellHome
 $script:HomeStatus.Text='Connect and scan a TV, then choose Set up Home & startup to read supported Home options. No setting changes until you choose them on the TV.'
-$homeHelp.Text='Set up Home & startup checks what this TV supports. Verify Home checks the result. Restore Home returns to Amazon Home where supported.'
+$homeHelp.Text='Set up Home & startup checks what this TV supports. Verify Home checks the result. Restore Home opens the supported system route to choose Amazon Home. Launcher tools opens stock Home once or lists installed alternatives.'
 $script:Tips.SetToolTip($useDwellHome,'Read HOME capability and offer the normal user-controlled picker if available. No service or default changes automatically.')
 $script:Tips.SetToolTip($verifyDwellHome,'After review, observe one Home key from Fire TV Settings for at least nine seconds.')
 Update-MaintenanceStatus

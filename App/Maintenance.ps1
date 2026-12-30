@@ -420,7 +420,7 @@ function Get-DwellHomeSelectionOffer($Capability,[ValidateSet('Dwell','Amazon')]
     if ($Capability.HomeFeature -cne 'Reported') {return [pscustomobject]@{CanOpen=$false;Reason='The standard Home screen feature was not reported. No normal picker is offered.'}}
     if ($Capability.Picker -cne 'Resolved (not opened)' -or -not $Capability.PickerComponent) {return [pscustomobject]@{CanOpen=$false;Reason='The normal system Home picker was not resolved.'}}
     if (-not $Capability.StockCandidate) {return [pscustomobject]@{CanOpen=$false;Reason='Amazon Home was not verified in the available Home candidates. Do not change Home until the stock return path is confirmed.'}}
-    if ($Target -ceq 'Dwell' -and -not $Capability.DwellCandidate) {return [pscustomobject]@{CanOpen=$false;Reason='Dwell is not currently reported as an eligible Home activity. After updating Dwell, open Settings > Set as Home on the TV, if visible (older Dwell: Manage apps > Set as Home). Complete the normal system confirmation yourself, then run Use Dwell as Home again and verify the Home button. If no Set as Home choice is offered, Dwell remains an ordinary app.'}}
+    if ($Target -ceq 'Dwell' -and -not $Capability.DwellCandidate) {return [pscustomobject]@{CanOpen=$false;Reason='Dwell is not currently reported as an eligible Home activity. Open Dwell Settings on the TV and look for Set as Home, if offered. Complete the normal system confirmation yourself, then check Home again and verify the Home button. If no Set as Home choice is offered, Dwell remains an ordinary app.'}}
     return [pscustomobject]@{CanOpen=$true;Reason='The system picker and requested candidate are reported; a user selection and real Home-button check are still required.'}
 }
 function Format-DwellHomeCapability($Capability) {
@@ -437,7 +437,7 @@ function Format-DwellHomeCapability($Capability) {
     $lines+=@('', 'A reported resolver, listed accessibility service or feature flag alone does not prove a physical Home press or a working picker.')
     $offer=Get-DwellHomeSelectionOffer $Capability 'Dwell'
     $lines+=@($offer.Reason)
-    if (-not $offer.CanOpen) {$lines+=@('Home on Fire is an optional user-controlled redirect, not a system default. No service or startup setting is switched on here.')}
+    if($Capability.HomeOnFireInstalled -ceq 'Listed'){$lines+=@('Existing Home on Fire is a separate redirect, not a system default. No service or startup setting is switched on here.')}
     return $lines -join [Environment]::NewLine
 }
 function Format-DwellHomeCompact($Capability) {
@@ -451,15 +451,14 @@ function Format-DwellHomeCompact($Capability) {
 function Format-DwellHomeGuide($Capability) {
     $system=if(Test-DwellHomeComponent $Capability.DefaultHome){'Dwell'}elseif(ConvertTo-HomeActivityKey $Capability.DefaultHome){'Amazon Home'}elseif((ConvertTo-DwellActivityKey $Capability.DefaultHome) -clike 'com.spocky.projengmenu/*'){'Projectivy'}else{'Not confirmed'}
     $offer=Get-DwellHomeSelectionOffer $Capability 'Dwell'
-    $normal=if($offer.CanOpen){'System Home picker reported; choose Dwell on the TV.'}elseif($Capability.RoleRoute -like 'Check on TV*'){'System Home role not confirmed. Check Dwell Settings for Set as Home or Choose Home.'}elseif($Capability.Picker -ceq 'Resolved (not opened)'){'Home picker reported, but Dwell is not confirmed as eligible. Check Dwell Settings for Set as Home.'}else{'Normal Home picker not confirmed. Check Dwell Settings for Set as Home if offered.'}
-    $access=if($Capability.AccessibilityPicker -ceq 'Resolved (not opened)'){'Accessibility settings reported; the actual service controls are not confirmed.'}else{'Accessibility settings not confirmed; check the normal TV screen manually.'}
-    $lines=@('System Home: '+$system,$normal,$access,'Home-button behaviour and startup: not verified.','',
-        'Keep Amazon Home installed. If changing Home, turn off Projectivy Override current launcher and Autostart on boot manually first. To restore a normal Home choice, select Amazon Home in the same system picker.')
-    if($Capability.Api -in @(28,29,30)){
-        $lines+=@('', 'If no normal Home choice is available, Home on Fire is a separate optional accessibility app. First confirm the ordinary Accessibility settings has working service toggles. If blank, blocked or inaccessible, stop. Use Home on Fire options… only after this check.',
-            'Choose Dwell in the helper. Keep long-press Home escape enabled and launch on boot disabled until Verify Home button… succeeds and genuine Amazon Home and Settings open normally. Then you may choose Launch on boot and test a restart. Startup is not proven by a Home press.',
-            'To undo the helper, switch off its service and Launch on boot. No service or startup setting is switched on here.')
-    }else{$lines+=@('The reviewed Home on Fire helper is not offered on this API.')}
+    $normal=if($offer.CanOpen){'System Home picker reported; choose Dwell on the TV.'}elseif($Capability.RoleRoute -like 'Check on TV*'){'System Home role not confirmed. Check Dwell Settings for Set as Home if offered.'}elseif($Capability.Picker -ceq 'Resolved (not opened)'){'Home picker reported, but Dwell is not confirmed as eligible. Check Dwell Settings for Set as Home.'}else{'Normal Home picker not confirmed. Check Dwell Settings for Set as Home if offered. If it is absent, this TV does not offer a verified way to replace Home.'}
+    $lines=@('System Home: '+$system,$normal,'Home-button behaviour and startup: not verified. Verify Home, then test an actual restart.','Keep Amazon Home installed. To restore a normal Home choice, select Amazon Home in the same system picker.')
+    if($system -ceq 'Projectivy' -or $Capability.Projectivy -like 'Listed*'){
+        $lines+=@('Projectivy was reported on this TV. Before choosing Dwell, turn off Override current launcher and Autostart on boot in its settings. Launcher tools offers recovery only if the installed app was verified.')
+    }
+    if($Capability.HomeOnFireInstalled -ceq 'Listed' -or $Capability.HomeOnFire -like 'Listed*'){
+        $lines+=@('Existing Home on Fire redirect was reported. Turn off its Accessibility service and Launch on boot on the TV before choosing a normal system Home. Keep the Amazon Home recovery path. No service or startup setting is switched on here.')
+    }
     return $lines -join [Environment]::NewLine
 }
 function Open-DwellAccessibilityScreen($Identity,[string]$ExpectedComponent) {

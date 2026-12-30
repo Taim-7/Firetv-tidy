@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root App/Engine.ps1)
 . (Join-Path $root App/Inventory.ps1)
@@ -36,9 +36,9 @@ function Test-DwellCurrentGridRow($row){return [object]::ReferenceEquals($row,$s
 Update-DwellFocusedAppActions;Check ($appSettings.Enabled -and $copyPackage.Enabled) 'row focus updates only two contextual actions'
 $script:Busy=$true;Update-DwellFocusedAppActions;Check (-not $appSettings.Enabled -and -not $copyPackage.Enabled) 'busy focus cannot enable actions'
 Check ($main -match '(?s)Add_SelectionChanged\(\{\s*if.*?Show-SelectedAppDetails;Update-DwellFocusedAppActions\s*\}\)' -and $main -notmatch 'Show-SelectedAppDetails;Update-InventoryActions') 'actual row event avoids complete selection/feature recomputation'
-Check ($ui -match '\$modeBar.Controls.AddRange\(@\(\(New-Text ''TV action''\),\$script:ActionMode,\$tickVisible,\$clear,\$suggest,' -and $ui -match '\$actions.Controls.AddRange\(@\(\$apply,\$retainedAppsMenu\)\)') 'selection action above table; sole confirmation entry at footer'
+Check ($ui -match '\$modeBar.Controls.AddRange\(@\(\$tickVisible,\$clear,\$suggest,' -and $ui -match '\$actions.Controls.AddRange\(@\(\$apply,\$reviewUninstall,\$reviewPreinstalled,\$retainedAppsMenu\)\)') 'selection action above table; sole confirmation entry at footer'
 Check ($ui -match '\$filters.Controls.AddRange\(@\(\(New-Text ''Search''\),\$script:Search,\$script:Filter,\$clearSearch,\$showAllApps,\$refreshScan,' -and $ui -match '\$script:Details.Visible=\$false') 'search refresh and details affordance; default dense no detail pane'
-Check ($ui -match 'Review-ManualAutomaticSetup' -and $ui -match "New-TidyMenuItem 'Check optional preinstalled removal" -and $ui -match "New-TidyMenuItem 'Keep removed list" -and $ui -match 'Start-DwellRestoreHome' -and $ui -match 'Start-DwellHomeButtonReview') 'all reviewed alternative tools retained'
+Check ($ui -match 'Review-ManualAutomaticSetup' -and $ui -match "New-TidyMenuItem 'Check optional preinstalled removal" -and $ui -match "New-TidyMenuItem 'Saved removal reminders" -and $ui -match 'Start-DwellRestoreHome' -and $ui -match 'Start-DwellHomeButtonReview') 'all reviewed alternative tools retained'
 foreach($spec in @(@(1024,720,1.25),@(1366,850,1.25),@(1920,1080,1.5))){
  $w=$spec[0];$h=$spec[1];$s=$spec[2]
  # Actual layout control widths and 8px margins, using framework-equivalent wrap algorithm.

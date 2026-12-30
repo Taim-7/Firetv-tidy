@@ -79,6 +79,65 @@ function Get-DwellApplicableActionModes($Rows,$VisibleRows,[string]$CurrentMode=
     }
     return $modes
 }
+# Direct review uses all deliberately ticked apps (even outside the view), or
+# the actual focused current scan row when there are no ticks. It NEVER silently
+# drops an ineligible app, converts ticks, or changes the selected action.
+function Test-DwellReviewSelectable($Row) {
+    return ((Test-AppActionable $Row 'Hide/disable') -or (Test-AppActionable $Row 'Uninstall user apps'))
+}
+function Get-DwellReviewSelectionView($Rows,$VisibleRows) {
+    $rows=@($Rows|Where-Object {$null -ne $_});$visible=@($VisibleRows|Where-Object {$null -ne $_})
+    $eligible=@($visible|Where-Object {Test-DwellReviewSelectable $_})
+    $selected=@($rows|Where-Object {$_.Checked -and (Test-DwellReviewSelectable $_)})
+    $keys=@{};foreach($row in $visible){$keys[$row.Package]=$true}
+    $outside=@($selected|Where-Object {-not $keys.ContainsKey($_.Package)}).Count
+    $protected=@($visible|Where-Object {($_.PSObject.Properties['OemRefused'] -and $_.OemRefused) -or $_.Decision -ceq 'Protected' -or (Get-HardProtection $_.Package)}).Count
+    return [pscustomobject]@{Total=$rows.Count;Shown=$visible.Count;Eligible=$eligible.Count;SelectRemaining=@($eligible|Where-Object {-not $_.Checked}).Count;Selected=$selected.Count;OutsideView=$outside;Protected=$protected}
+}
+function Get-DwellReviewChoiceText($Row) {
+    if($Row.Checked -and (Test-DwellReviewSelectable $Row)){return 'Selected'}
+    if(Test-DwellDisplayOnlyApp $Row){return 'No change available'}
+    if($Row.PSObject.Properties['OemRefused'] -and $Row.OemRefused){return 'Protected by Fire OS'}
+    if($Row.Decision -cin @('Protected','Review','Unavailable')){return Get-InventoryChoiceText $Row}
+    return 'Keep'
+}
+function Copy-DwellReviewSelection($Previous,$Fresh) {
+    if($null -eq $Previous -or $Previous.Identity.Id -cne $Fresh.Identity.Id -or $Previous.Identity.Fingerprint -cne $Fresh.Identity.Fingerprint){throw 'A selection cannot be carried to another TV or firmware.'}
+    $picked=@{};foreach($row in $Previous.Rows){if($row.Checked){$picked[$row.Package]=$true}}
+    foreach($row in $Fresh.Rows){$row.Checked=($picked.ContainsKey($row.Package) -and (Test-DwellReviewSelectable $row))}
+}
+function Get-DwellAppActionBlockReason($Row,[string]$Mode) {
+    if($null -eq $Row){return 'No app selected.'}
+    if(Get-HardProtection ([string]$Row.Package)){return 'Protected system, Home or recovery app; keep it available.'}
+    if($Row.PSObject.Properties['OemRefused'] -and $Row.OemRefused){return 'Fire OS protected this app; no further removal is offered.'}
+    $state=Get-DwellAppState $Row
+    if($state -ceq 'Not verified'){return 'App state is not verified. Refresh the scan.'}
+    if($Row.Decision -ceq 'Protected'){return 'Protected on this TV; keep it available.'}
+    if($state -ceq 'Uninstalled for this user'){return 'Already uninstalled for this TV user.'}
+    if($Mode -ceq 'Uninstall user apps' -and $Row.PSObject.Properties['InstallType'] -and $Row.InstallType -ceq 'System app'){return 'Preinstalled system app. Use Preinstalled apps only if an optional removal is available.'}
+    if($Mode -ceq 'Hide/disable' -and $state -cin @('Disabled','Hidden')){return 'Already off or hidden on the TV.'}
+    return 'This action is unavailable for the verified package on this TV.'
+}
+function Get-DwellDirectReviewSelection($Rows,$Focused,[ValidateSet('Hide/disable','Uninstall user apps')][string]$Mode) {
+    $rows=@($Rows|Where-Object {$null -ne $_})
+    $checked=@($rows|Where-Object Checked)
+    $picked=@($checked)
+    if(-not $picked.Count -and $null -ne $Focused){
+        # Reference identity matters: a row from an older scan cannot become a
+        # valid target even if its package name is reused.
+        $actual=@($rows|Where-Object {$_.Package -ceq $Focused.Package})
+        if($actual.Count -eq 1 -and [object]::ReferenceEquals($actual[0],$Focused)){$picked=@($actual[0])}
+    }
+    $blocked=@(foreach($row in $picked){
+        if(-not (Test-AppActionable $row $Mode)){
+            [pscustomobject]@{Package=$row.Package;Label=$row.Label;Reason=(Get-DwellAppActionBlockReason $row $Mode)}
+        }
+    })
+    $message=if(-not $picked.Count){'Select an app or tick apps first.'}
+      elseif($blocked.Count){(($blocked|Select-Object -First 3|ForEach-Object {$_.Label+': '+$_.Reason}) -join ' ')+$(if($blocked.Count -gt 3){' '+($blocked.Count-3)+' more apps are also ineligible.'})}
+      else{''}
+    return [pscustomobject]@{CanReview=($picked.Count -gt 0 -and -not $blocked.Count);Count=$picked.Count;UsesTicks=($checked.Count -gt 0);Packages=@($picked|ForEach-Object Package);Blocked=$blocked;Reason=$message}
+}
 function Get-DwellAppSelectionView($Rows,$VisibleRows,[string]$Mode='Hide/disable') {
     $rows=@($Rows|Where-Object {$null -ne $_});$visible=@($VisibleRows|Where-Object {$null -ne $_})
     $eligible=@($visible|Where-Object {Test-AppActionable $_ $Mode})
@@ -156,25 +215,90 @@ function Test-TidySearchTerms([string]$Text,[string[]]$Terms) {
     foreach ($term in $Terms) {if ($Text.IndexOf($term,[StringComparison]::OrdinalIgnoreCase) -lt 0) {return $false}}
     return $true
 }
+# UI-only inventory scopes. Do not change engine eligibility or hide packages by
+# guessed label. Only exact well-known launcher IDs and actually reported valid
+# system HOME components are recognised. Unknown or actionable system records
+# stay available; protected background system rows move to the full inventory.
+function Get-DwellReportedLauncherPackages($Scan) {
+    $known=New-Object 'System.Collections.Generic.Dictionary[string,bool]' ([StringComparer]::Ordinal)
+    if($null -eq $Scan){return ,$known}
+    foreach($property in @('HomeResolverComponent','ReportedHomeComponents')){
+        if(-not $Scan.PSObject.Properties[$property]){continue}
+        foreach($component in @($Scan.$property)){
+            $value=[string]$component
+            if($value -cmatch '\A([A-Za-z][A-Za-z0-9_.]{0,159})/[A-Za-z_.$][A-Za-z0-9_.$]{0,159}\z' -and $Matches[1] -cne 'android'){$known[$Matches[1]]=$true}
+        }
+    }
+    return ,$known
+}
+function Test-DwellLauncherInventoryRow($Row,$Reported=@{}) {
+    if($null -eq $Row){return $false}
+    $package=[string]$Row.Package
+    # Exact package IDs from existing hard-protection list, not arbitrary name
+    # matches such as "Launcher" or Amazon's unrelated web-app launcher.
+    return ($package -cin @('org.firetvtidy.apps','com.amazon.tv.launcher','com.google.android.apps.tv.launcherx','com.spocky.projengmenu','me.efesser.flauncher','com.gathin.tvhome','com.ansub.tvhome','io.github.toolicious.homeonfire','com.wolf.firelauncher','com.wolf.launcher','com.wolf.lm') -or ($null -ne $Reported -and $Reported.ContainsKey($package)))
+}
+function Test-DwellOrdinaryInventoryRow($Row,$Reported=@{}) {
+    if(Test-DwellLauncherInventoryRow $Row $Reported){return $false}
+    if($Row.InstallType -cne 'System app'){return $true}
+    if($Row.PSObject.Properties['RequestedVisible'] -and $Row.RequestedVisible){return $true}
+    if((Test-AppActionable $Row 'Hide/disable') -or (Test-AppActionable $Row 'Uninstall user apps')){return $true}
+    # Never infer that an unreadable or unknown system row is background.
+    if($Row.Decision -ceq 'Protected' -and (Get-HardProtection ([string]$Row.Package))){return $false}
+    return $true
+}
+function Get-DwellInventoryFilterChoices([bool]$Expanded,[bool]$HasLaunchers,[string]$Prior='Apps') {
+    $normal=@('Apps','All apps','Installed apps','Disabled apps','Hidden apps','Uninstalled for this user','Eligible for changes','Disable candidates','Uninstall candidates','Suggested','Selected apps')
+    $advanced=@('Enabled apps','Not verified','User apps','System apps','Optional','Review','Protected','Unavailable','Refused on this TV','Off / hidden')
+    if($HasLaunchers){$normal=@($normal[0],$normal[1],'Launchers')+@($normal[2..($normal.Count-1)])}
+    if($Expanded){return @($normal+$advanced)}
+    # Collapsing advanced controls never changes an active advanced view.
+    if($Prior -cin $advanced){return @($normal+$Prior)}
+    return @($normal)
+}
+function Get-DwellScopedInventory($Rows,[string]$Filter,$Reported=@{}) {
+    # "All apps" is the explicit complete inventory; the default "Apps" and
+    # routine state filters exclude launchers and confirmed protected system rows.
+    if($Filter -ceq 'Launchers'){
+        return @($Rows|Where-Object {(Test-DwellLauncherInventoryRow $_ $Reported) -and (Test-DwellInstalledForUser $_)})
+    }
+    if($Filter -cin @('All apps','System apps','Protected','Selected apps','Ticked only','Not verified','Refused on this TV','Unavailable')){
+        return @($Rows)
+    }
+    return @($Rows|Where-Object {Test-DwellOrdinaryInventoryRow $_ $Reported})
+}
+function Test-DwellHasOtherLaunchers($Scan) {
+    if($null -eq $Scan){return $false}
+    $reported=Get-DwellReportedLauncherPackages $Scan
+    return [bool]@($Scan.Rows|Where-Object {$_.Package -cnotin @('org.firetvtidy.apps','com.amazon.tv.launcher') -and (Test-DwellInstalledForUser $_) -and (Test-DwellLauncherInventoryRow $_ $reported)}|Select-Object -First 1).Count
+}
+function Test-DwellHasInstalledPackage($Scan,[string]$Package){
+    return ($null -ne $Scan -and [bool]@($Scan.Rows|Where-Object {$_.Package -ceq $Package -and (Test-DwellInstalledForUser $_)}|Select-Object -First 1).Count)
+}
+function Test-DwellHasOpenablePackage($Scan,[string]$Package){
+    return ($null -ne $Scan -and [bool]@($Scan.Rows|Where-Object {$_.Package -ceq $Package -and (Get-DwellAppState $_) -ceq 'Installed'}|Select-Object -First 1).Count)
+}
 function Get-InventoryViewScope([string]$Filter,[string]$Search) {
     $terms=@(Get-TidySearchTerms $Search)
     # An explicit state preset may reveal relevant rows; text search never overrides visibility filters.
     return [pscustomobject]@{
         Terms=$terms
-        RevealOff=($Filter -in @('Installed apps','Enabled apps','Disabled apps','Hidden apps','Uninstalled for this user','Not verified','Eligible for selected action','Available actions','Uninstall candidates','Off / hidden','Ticked only','Selected apps'))
-        RevealUnavailable=($Filter -in @('Installed apps','Enabled apps','Disabled apps','Hidden apps','Uninstalled for this user','Not verified','Eligible for selected action','Available actions','Uninstall candidates','Off / hidden','Refused on this TV','Protected','Review','Unavailable','Ticked only','Selected apps'))
+        RevealOff=($Filter -in @('Installed apps','Enabled apps','Disabled apps','Hidden apps','Uninstalled for this user','Not verified','Eligible for selected action','Available actions','Uninstall candidates','Disable candidates','Eligible for changes','Off / hidden','Ticked only','Selected apps','Launchers'))
+        RevealUnavailable=($Filter -in @('Installed apps','Enabled apps','Disabled apps','Hidden apps','Uninstalled for this user','Not verified','Eligible for selected action','Available actions','Uninstall candidates','Disable candidates','Eligible for changes','Off / hidden','Refused on this TV','Protected','Review','Unavailable','Ticked only','Selected apps','Launchers'))
     }
 }
 function Get-InventoryView {
-    param($Rows,[string]$Filter='All apps',[string]$Search='',[string]$Sort='Category, then name',[string[]]$FeatureIds=@(),[switch]$HideUnavailable,[switch]$HideOff,[ValidateSet('Hide/disable','Uninstall user apps')][string]$Mode='Hide/disable')
+    param($Rows,[string]$Filter='All apps',[string]$Search='',[string]$Sort='Category, then name',[string[]]$FeatureIds=@(),[switch]$HideUnavailable,[switch]$HideOff,[switch]$SelectionFirst,[ValidateSet('Hide/disable','Uninstall user apps')][string]$Mode='Hide/disable')
     $suggested=Get-SuggestedPackageSet $Rows $FeatureIds
     $scope=Get-InventoryViewScope $Filter $Search
     $selected=foreach ($row in $Rows) {
         $actualState=Get-DwellAppState $row
         $requestedVisible=($Mode -ceq 'Hide/disable' -and $row.PSObject.Properties['RequestedVisible'] -and $row.RequestedVisible)
         if ($HideOff -and -not $scope.RevealOff -and ($actualState -cin @('Hidden','Disabled'))) {continue}
-        if ($HideUnavailable -and -not $scope.RevealUnavailable -and -not (Test-AppActionable $row $Mode)) {continue}
+        if ($HideUnavailable -and -not $scope.RevealUnavailable -and -not $(if($SelectionFirst){Test-DwellReviewSelectable $row}else{Test-AppActionable $row $Mode})) {continue}
         $include=switch ($Filter) {
+            'Apps' {$true}
+            'Launchers' {$true}
             'All apps' {$true}
             'User apps' {$row.InstallType -eq 'User app'}
             'System apps' {$row.InstallType -eq 'System app'}
@@ -187,6 +311,8 @@ function Get-InventoryView {
             'Eligible for selected action' {Test-AppActionable $row $Mode}
             'Available actions' {Test-AppActionable $row $Mode}
             'Uninstall candidates' {Test-AppActionable $row 'Uninstall user apps'}
+            'Disable candidates' {Test-AppActionable $row 'Hide/disable'}
+            'Eligible for changes' {Test-DwellReviewSelectable $row}
             'Off / hidden' {$actualState -cin @('Disabled','Hidden')}
             'Refused on this TV' {$row.PSObject.Properties['KnownRefused'] -and $row.KnownRefused}
             'Suggested' {$suggested.ContainsKey($row.Package) -or $requestedVisible}
@@ -202,7 +328,7 @@ function Get-InventoryView {
         'Name' {return @($selected | Sort-Object Label,Package)}
         'Package' {return @($selected | Sort-Object Package)}
         'State, then name' {return @($selected | Sort-Object @{Expression={Get-DwellAppStateSortKey $_}},Label,Package)}
-        'Eligible first' {return @($selected | Sort-Object @{Expression={if(Test-AppActionable $_ $Mode){0}else{1}}},@{Expression={Get-DwellAppStateSortKey $_}},Label,Package)}
+        'Eligible first' {return @($selected | Sort-Object @{Expression={if($(if($SelectionFirst){Test-DwellReviewSelectable $_}else{Test-AppActionable $_ $Mode})){0}else{1}}},@{Expression={Get-DwellAppStateSortKey $_}},Label,Package)}
         'User/system, then name' {return @($selected | Sort-Object InstallType,Label)}
         default {return @($selected | Sort-Object Category,Label,Package)}
     }

@@ -1,6 +1,6 @@
-﻿# Dwell Manager 2.16.34. Windows PowerShell 5.1 and PowerShell 7 compatible.
+﻿# Dwell Manager 2.16.35. Windows PowerShell 5.1 and PowerShell 7 compatible.
 Set-StrictMode -Version 2.0
-$script:AppVersion = '2.16.34'
+$script:AppVersion = '2.16.35'
 $script:AdbPath = $null
 $script:AdbDiagnostics=New-Object 'System.Collections.Generic.List[object]'
 $script:Target = $null

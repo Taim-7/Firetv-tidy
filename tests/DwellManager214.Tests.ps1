@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 . (Join-Path $root 'App/Engine.ps1')
 . (Join-Path $root 'App/Inventory.ps1')
@@ -65,7 +65,7 @@ Check ($script:calls.Count -eq 10 -and -not ($script:calls -match 'am start|sett
 $text=Format-DwellHomeCapability $cap
 Check ($text -notmatch 'SECRET|com.private.other|private' -and $text -match 'not opened') 'filtered diagnostic contains no serial or unrelated service'
 $script:picker=$false;$script:homeQuery=$false;$cap=Get-DwellHomeCapability $id
-Check ($cap.Picker -ceq 'Not resolved' -and $cap.Candidates.Count -eq 0 -and (Format-DwellHomeCapability $cap) -match 'optional user-controlled redirect') 'blocked firmware offers fallback, no claim Dwell is default'
+Check ($cap.Picker -ceq 'Not resolved' -and $cap.Candidates.Count -eq 0 -and (Format-DwellHomeGuide $cap) -match 'Keep Amazon Home installed' -and (Format-DwellHomeGuide $cap) -match 'not confirmed' -and (Format-DwellHomeGuide $cap) -notmatch 'install Home on Fire') 'blocked firmware preserves stock recovery, no claim Dwell is default or promotion of alternative redirects'
 $script:auth=$false;$before=$script:calls.Count;$refused=$false;try{$null=Get-DwellHomeCapability $id}catch{$refused=$true}
 Check ($refused -and $script:calls.Count -eq $before) 'unauthorized connection sends zero diagnostic commands'
 # Long delay regression: late redirect at the final sample must fail.
