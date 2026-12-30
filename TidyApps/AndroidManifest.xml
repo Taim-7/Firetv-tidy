@@ -1,0 +1,29 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.firetvtidy.apps" android:versionCode="21" android:versionName="1.4.13">
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-sdk android:minSdkVersion="22" android:targetSdkVersion="32"/>
+    <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
+        <intent><action android:name="android.settings.SETTINGS"/></intent>
+        <intent><action android:name="android.settings.HOME_SETTINGS"/></intent>
+        <intent><action android:name="android.settings.MANAGE_DEFAULT_APPS_SETTINGS"/></intent>
+        <intent><action android:name="android.app.role.action.REQUEST_ROLE"/></intent>
+        <package android:name="com.amazon.tv.launcher"/>
+        <package android:name="com.amazon.tv.settings.v2"/>
+        <package android:name="com.amazon.tv.settings"/>
+    </queries>
+    <application android:label="Dwell" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false" android:banner="@drawable/banner" android:icon="@drawable/icon" android:supportsRtl="true">
+        <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <!-- Opt-in ordinary system Home candidate; disabled on installation and normal first launch. -->
+        <activity-alias android:name=".HomeAlias" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false" android:label="Dwell">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

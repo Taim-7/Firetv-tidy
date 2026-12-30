@@ -5,23 +5,23 @@ $script:SettingsRows=@()
 $homeLayout=New-Object Windows.Forms.TableLayoutPanel;$homeLayout.Dock='Fill';$homeLayout.ColumnCount=1;$homeLayout.RowCount=4;$homeLayout.Padding='12,8,12,8'
 Add-PixelRow $homeLayout 105;Add-PixelRow $homeLayout 96;Add-PercentRow $homeLayout 100;Add-PixelRow $homeLayout 52;$script:HomeSetupTab.Controls.Add($homeLayout)
 $homeHelp=New-Reader @'
-Choose Projectivy on or off, then Set Home. On uses your exact supplied APK and reviews its accessibility service, visible Home override and boot choice. Original values are saved in Undo.
+Choose Home & startup to read available options. Make changes yourself in normal TV settings.
 
-Tidy checks a Home press from outside Projectivy after setup. A saved boot choice still needs a real restart to verify startup. Keep the TV remote idle while the visible settings are read and applied.
+Verify Home checks one Home press; startup still needs a real restart.
 '@
 $homeLayout.Controls.Add($homeHelp,0,0)
 $homeButtons=New-Flow
 $settingsTile=New-Button 'Add Fire TV Settings tile...' 215
 $homePicker=New-Button 'Try default-home picker' 195
-$script:ProjectivyOn=New-Object Windows.Forms.RadioButton;$script:ProjectivyOn.Text='Projectivy on';$script:ProjectivyOn.Width=140;$script:ProjectivyOn.Margin='6,10,4,4'
-$script:ProjectivyOff=New-Object Windows.Forms.RadioButton;$script:ProjectivyOff.Text='Projectivy off';$script:ProjectivyOff.Width=140;$script:ProjectivyOff.Margin='6,10,4,4'
+$script:ProjectivyOn=New-Object DwellRadioButton;$script:ProjectivyOn.Text='Projectivy on';$script:ProjectivyOn.Width=140;$script:ProjectivyOn.Margin='6,10,4,4'
+$script:ProjectivyOff=New-Object DwellRadioButton;$script:ProjectivyOff.Text='Projectivy off';$script:ProjectivyOff.Width=140;$script:ProjectivyOff.Margin='6,10,4,4'
 $applyProjectivy=New-Button 'Apply Projectivy option...' 220
 $script:ControlsWhileBusy.Add($script:ProjectivyOn);$script:ControlsWhileBusy.Add($script:ProjectivyOff)
 $readHome=New-Button 'Read Home / startup status' 235
 $openAccessibility=New-Button 'Open TV accessibility settings' 260
 $testHome=New-Button 'Test Home button' 180
 $homeButtons.Controls.AddRange(@($script:ProjectivyOn,$script:ProjectivyOff,$applyProjectivy,$settingsTile,$homePicker,$readHome,$openAccessibility,$testHome));$homeLayout.Controls.Add($homeButtons,0,1)
-$script:HomeStatus=New-Reader 'Choose Home on or off, then Set Home. Projectivy controls its own startup options.'
+$script:HomeStatus=New-Reader 'Connect a TV first to check Home & startup.'
 $homeLayout.Controls.Add($script:HomeStatus,0,2)
 $remote=New-Flow;$remote.Controls.Add((New-Text 'TV remote:'))
 foreach ($name in @('Up','Down','Left','Right','OK','Back','Home','Menu')) {
@@ -46,10 +46,11 @@ $script:SettingsGrid.AllowUserToAddRows=$false;$script:SettingsGrid.RowHeadersVi
 foreach ($column in @(@('Label','Setting',30),@('Id','Namespace / field',30),@('Value','Current value',18),@('State','Read result',15))) {
     $c=New-Object Windows.Forms.DataGridViewTextBoxColumn;$c.Name=$column[0];$c.HeaderText=$column[1];$c.FillWeight=$column[2];$null=$script:SettingsGrid.Columns.Add($c)
 };$settingsLayout.Controls.Add($script:SettingsGrid,0,2)
+Register-DwellGridDataErrors $script:SettingsGrid 'DeviceSettingsGrid'
 $editBar=New-Flow
-$script:SettingChoice=New-Object Windows.Forms.ComboBox;$script:SettingChoice.DropDownStyle='DropDownList';$script:SettingChoice.Width=310;$script:SettingChoice.DisplayMember='Label';$script:SettingChoice.Margin='4,6,4,4'
+$script:SettingChoice=New-Object DwellComboBox;$script:SettingChoice.DropDownStyle='DropDownList';$script:SettingChoice.Width=310;$script:SettingChoice.DisplayMember='Label';$script:SettingChoice.Margin='4,6,4,4'
 foreach ($d in $script:SettingDefinitions) {if ($d.Editable) {$null=$script:SettingChoice.Items.Add($d)}};$script:SettingChoice.SelectedIndex=0
-$script:SettingValue=New-Object Windows.Forms.ComboBox;$script:SettingValue.DropDownStyle='DropDownList';$script:SettingValue.DisplayMember='Label';$script:SettingValue.Width=210;$script:SettingValue.Margin='4,6,4,4'
+$script:SettingValue=New-Object DwellComboBox;$script:SettingValue.DropDownStyle='DropDownList';$script:SettingValue.DisplayMember='Label';$script:SettingValue.Width=210;$script:SettingValue.Margin='4,6,4,4'
 $reviewSetting=New-Button 'Review selected setting...' 235
 $editBar.Controls.AddRange(@($script:SettingChoice,$script:SettingValue,$reviewSetting));$settingsLayout.Controls.Add($editBar,0,3)
 $script:SettingNote=New-Text '';$script:SettingNote.Dock='Fill';$script:SettingNote.AutoSize=$false;$settingsLayout.Controls.Add($script:SettingNote,0,4)
@@ -58,6 +59,8 @@ $script:ControlsWhileBusy.Add($script:SettingChoice);$script:ControlsWhileBusy.A
 function Update-MaintenanceStatus {
     $available=($null -ne $script:Scan -and -not $script:Busy)
     foreach ($control in $script:MaintenanceControls) {$control.Enabled=$available}
+    $helper=Get-Variable helperHome -Scope Script -ErrorAction SilentlyContinue
+    if($null -ne $helper -and $null -ne $helper.Value){$eligible=$null -ne $script:Scan -and $script:Scan.Identity.SDK -in @(28,29,30);$helper.Value.Visible=$eligible;$helper.Value.Enabled=($eligible -and $available)}
     $projectivy=Get-ProjectivyAvailability $(if ($null -ne $script:Scan) {$script:Scan.Identity} else {$null})
     $script:ProjectivyOn.Enabled=($available -and $projectivy.Supported)
     $script:ProjectivyOff.Enabled=$available
@@ -67,6 +70,7 @@ function Update-MaintenanceStatus {
     $settingsTile.Text=if ($tileInstalled) {'Open Fire TV Settings tile'} else {'Add Fire TV Settings tile...'}
     $reviewSetting.Enabled=($available -and $script:SettingValue.SelectedIndex -ge 0)
     $applyProjectivy.Enabled=($available -and ($script:ProjectivyOff.Checked -or ($script:ProjectivyOn.Checked -and $projectivy.Supported)))
+    if(Get-Command Update-DwellLauncherPrimary -ErrorAction SilentlyContinue){Update-DwellLauncherPrimary}
 }
 function Update-SettingChoices {
     $d=$script:SettingChoice.SelectedItem;$script:SettingValue.Items.Clear()
@@ -78,41 +82,29 @@ function Show-SettingsObservations {
     $editable=@{};foreach ($d in $script:SettingDefinitions) {if ($d.Editable) {$editable[$d.Id]=$true}}
     $script:SettingsRows=@(Get-SettingsObservations -EditableOnly | Where-Object {$editable.ContainsKey($_.Id)})
     $script:SettingsGrid.Rows.Clear()
-    foreach ($row in $script:SettingsRows) {$null=$script:SettingsGrid.Rows.Add([object[]]@($row.Label,$row.Id,$row.Value,$row.State))}
+    foreach ($row in $script:SettingsRows) {
+        $i=$script:SettingsGrid.Rows.Add();$view=$script:SettingsGrid.Rows[$i]
+        foreach($name in @('Label','Id','Value','State')){[DwellGridCellBridge]::SetText($view.Cells[$name],[string]$row.$name)}
+    }
     Update-SettingChoices
     Write-TidyLog "Read $($script:SettingsRows.Count) editable Android settings. No preference changed."
     foreach ($row in $script:SettingsRows) {Write-TidyLog ($row.Id+' = '+$row.Value+' | '+$row.State)}
 }
 function Review-HomeSetup([bool]$Off=$false) {
-    if (-not $Off -and $null -ne $script:Scan -and -not (Get-ProjectivyAvailability $script:Scan.Identity).Supported) {Show-ProjectivyUnavailable $script:Scan.Identity;return}
-    $fresh=Get-ReviewedDeviceScan
+    Assert-CurrentScan
+    $identity=$script:Scan.Identity
+    if (-not (Get-ProjectivyAvailability $identity).Supported) {Show-ProjectivyUnavailable $identity;return}
+    $installed=@($script:Scan.Rows | Where-Object Package -CEQ 'com.spocky.projengmenu')
+    if ($installed.Count -ne 1 -or $installed[0].Hidden -or $installed[0].State -notin @(0,1)) {
+        $script:HomeStatus.Text='Projectivy is not confirmed available. Check Apps or use Fire TV Settings; no launcher settings were changed.';return
+    }
     $script:ProjectivyHomeObservation=$null
-    if (-not $Off) {
-        if (-not (Get-ProjectivyAvailability $fresh.Identity).Supported) {Show-ProjectivyUnavailable $fresh.Identity;return}
-        if (-not (Ensure-ReviewedSuppliedProjectivy $fresh)) {return}
-        $fresh=Get-ReviewedDeviceScan
-    }
-    Set-TidyProgress 'ReadingHomePreferences'
-    $secure=@(New-ProjectivyHomePlan -Off:$Off);$preferences=@()
-    if (-not $Off) {$preferences=@(New-ProjectivyPreferencePlan $fresh.Identity)}
-    elseif ((Get-ProjectivyAvailability $fresh.Identity).Supported -and @($fresh.Rows | Where-Object Package -CEQ 'com.spocky.projengmenu').Count) {
-        $status=Read-SuppliedProjectivyStatus $fresh.Identity $script:DataRoot
-        if ($status.Exact) {$preferences=@(New-ProjectivyPreferencePlan $fresh.Identity -Off)}
-    }
-    $ops=@(if ($Off) {@($preferences)+@($secure)} else {@($secure)+@($preferences)})
-    if ($ops.Count) {
-        $text=if ($Off) {'Turn off the reviewed Projectivy Home/boot preferences and remove its own accessibility service. Other services stay.'} else {'Use your exact supplied Projectivy APK for Home. This sets its accessibility service, visible Home override and boot choice. Tidy then checks a real Home press. Amazon Home remains available.'}
-        $text+="`r`n`r`nOriginal values are saved in Undo. Keep the TV remote idle while this runs.`r`n`r`n"
-        foreach ($op in $ops) {$text+=$op.Label+': '+$op.Before.Value+' -> '+$op.After.Value+"`r`n"}
-        if (-not (Confirm-Plan 'Review Projectivy Home' $text 'Set Home')) {return}
-        try {Set-TidyProgress 'ApplyingHomePreferences';$path=Invoke-MaintenancePlan $fresh $ops $script:BackupRoot;$record=Read-MaintenanceRecord $path;if (@($record.Operations | Where-Object Status -CNE 'Done').Count) {throw 'Some Home preferences were not verified. Their record is in Undo.'}}
-        finally {$script:LastChange=[DateTime]::UtcNow}
-    }
-    if ($script:CancelRequested) {$script:HomeStatus.Text='Home setup stopped. Read Activity; attempted changes remain in Undo.';return}
-    if ($Off) {$script:ProjectivyHomeObservation=[pscustomobject]@{Identity=$fresh.Identity;Off=$true;HomeConfirmed=$false};$script:HomeStatus.Text='Projectivy Home redirect is off. Recorded preferences are in Undo.';return}
-    $result=Confirm-ProjectivyHome $fresh.Identity
-    if ($result.HomeConfirmed) {$script:HomeStatus.Text='Home button: Projectivy launcher confirmed. Projectivy boot choice is saved; a real restart checks startup.';$script:TaskOutcome='Home button reached Projectivy.'}
-    else {$script:HomeStatus.Text='Home setup is incomplete: the Home button did not reach Projectivy. Read Activity for the observed screen.';$script:TaskOutcome='Projectivy Home is not confirmed. Read Activity.'}
+    $guide=if ($Off) {'In Projectivy, turn off General > Override current launcher and Power > Autostart on boot. If its Accessibility service is enabled, turn it off in normal TV settings. Keep Amazon Home installed. Return here and Verify Home button.'} else {'In Projectivy, review its own Home and startup options. Keep Amazon Home available, and make any changes yourself in normal TV settings. Do not run two redirects. Verify Home button afterwards; a restart is needed to check startup.'}
+    $script:HomeStatus.Text=$guide
+    if (-not (Confirm-Plan 'Open Projectivy settings on TV?' ($guide+"`r`n`r`nDwell Manager only opens Projectivy. No service or startup setting will be changed.") 'Open Projectivy') -or $script:CancelRequested) {return}
+    Assert-CurrentScan
+    Open-KnownHomeApp 'com.spocky.projengmenu'
+    $script:TaskOutcome='Projectivy opened. Make any changes yourself on the TV.'
 }
 
 function Start-FireTVSettingsTile {
@@ -178,7 +170,7 @@ $homeButtons.Controls.Clear()
 $quickProjectivy=New-Button 'Install / open Projectivy' 210
 $quickProjectivy.Add_Click({Run-Task {Start-ProjectivyTrial} 'Opening Projectivy'})
 $homeButtons.Controls.AddRange(@($script:ProjectivyOn,$script:ProjectivyOff,$applyProjectivy,$quickProjectivy,$settingsTile,$testHome))
-$homeHelp.Text='Choose Projectivy on or off, then Set Home. Your supplied APK is checked first. Home setup reviews its visible override and boot controls, then verifies a Home press. Original preferences are saved in Undo.'
+$homeHelp.Text='Choose Home & startup to read available options. Make changes yourself in normal TV settings.'
 $script:SettingsGrid.Add_SelectionChanged({
     if ($script:SettingsGrid.SelectedRows.Count) {
         $id=[string]$script:SettingsGrid.SelectedRows[0].Cells['Id'].Value

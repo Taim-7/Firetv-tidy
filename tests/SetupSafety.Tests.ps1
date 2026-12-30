@@ -242,14 +242,22 @@ try {
     $script:settings.private_dns_specifier='custom.example'
     $script:scan.Rows=@([pscustomobject]@{Package='com.netflix.ninja';State=0;Hidden=$false;CanChange=$true;Label='Netflix'})
     $text=Get-AutomaticSetupPreview $script:scan
-    Check ($text -like '*AFT-FIXTURE-2*' -and $text -like '*Turn off: Netflix*' -and $text -like '*Projectivy: skipped*' -and $text -like '*TizenTube*download*' -and $text -like '*first-use fallback*' -and $text -like '*custom DNS hostname*') 'read-only preview lists exact existing defaults and custom-host risk'
+    Check ($text -like '*current settings will be kept*' -and $text -notlike '*If reapplied:*') 'untested resolver is not an offered change'
+    Check ($script:DwellPreviewDns.Current -ceq 'custom.example' -and $script:DwellPreviewDns.Proposed -ceq 'Keep current') 'structured preview retains untested DNS as current'
+    Check (@($script:DwellPreviewApps | Where-Object {$_.Label -ceq 'Netflix' -and $_.Current -ceq 'Installed' -and $_.Proposed -ceq 'Disable'}).Count -eq 1) 'structured overview accurately reflects reviewed app action'
+    function Get-CurrentDnsTest([string]$HostName) {return [pscustomobject]@{Host=$HostName;Selectable=$true}}
+    $text=Get-AutomaticSetupPreview $script:scan
+    Check ($text -like '*AFT-FIXTURE-2*' -and $text -like '*Turn off: Netflix*' -and $text -like '*Projectivy: kept unchanged*' -and $text -like '*TizenTube*download*' -and $text -like '*first-use fallback*' -and $text -like '*custom DNS hostname*') 'read-only preview lists exact existing defaults and custom-host risk'
     Check ($script:trace.Count -eq 0 -and -not (Test-Path -LiteralPath $script:AutoFile) -and -not $script:AutomaticDnsId -and $script:AutomaticSetup) 'preview does not install, download, write DNS, pause or persist a provider'
+    $script:scan.Rows+=@([pscustomobject]@{Package='com.spocky.projengmenu';State=1;Hidden=$false;CanChange=$false;Label='Projectivy'})
+    $null=Get-AutomaticSetupPreview $script:scan
+    Check (@($script:DwellPreviewApps | Where-Object {$_.Package -ceq 'com.spocky.projengmenu' -and $_.Proposed -ceq 'Keep'}).Count -eq 1) 'installed Projectivy is kept by the default reviewed setup'
     Reset-Fixture 28;$script:AutomaticDnsId='adguard'
     $text=Get-AutomaticSetupPreview $script:scan
     Check ($text -like '*AFT-FIXTURE-1*' -and $text -like '*AdGuard*saved Windows preference*already match*') 'API 28 preview leaves saved matching AdGuard alone'
     Reset-Fixture 22;$script:scan.PackageMethod='Hide'
     $text=Get-AutomaticSetupPreview $script:scan
-    Check ($text -like '*Private DNS: unavailable*' -and $text -like '*Projectivy: skipped*' -and $script:settingsReads -eq 0 -and $script:mockWrites -eq 0) 'API 22 preview does not read or write unsupported DNS'
+    Check ($text -like '*Private DNS: unavailable*' -and $text -like '*Projectivy: kept unchanged*' -and $script:settingsReads -eq 0 -and $script:mockWrites -eq 0) 'API 22 preview does not read or write unsupported DNS'
     Reset-Fixture;$script:otherId=$true
     Refuses {Get-AutomaticSetupPreview $script:scan} 'identity or firmware changed'
     Check ($script:trace.Count -eq 0 -and $script:mockWrites -eq 0) 'different device stops preview'

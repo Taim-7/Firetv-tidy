@@ -556,3 +556,88 @@ function Invoke-FilterNetworkRecovery($Scan,$Plan,[string]$DataRoot,[string]$Bac
         Write-AtomicJson $path $receipt
     } catch {$receipt.Status='Unconfirmed';$receipt.Error=$_.Exception.Message;Write-AtomicJson $path $receipt;throw}
 }
+
+$script:ProviderTestSnapshot=$null
+function Initialize-ProviderTests {
+    if ('TidyCompare.Run' -as [type]) {return}
+    $refs=@{};if ($PSVersionTable.PSEdition -eq 'Desktop') {$refs=@{ReferencedAssemblies=@('System.dll','System.Core.dll')}}
+    Add-Type @refs -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+namespace TidyCompare {
+ public sealed class Result {
+  public string Name,Host,Status="Waiting",Youtube="Not tested"; public int Attempts,Good; public List<int> Query=new List<int>(),Setup=new List<int>(); public List<double> Speed=new List<double>();
+  public readonly List<string> WorkingIPs=new List<string>();public int IpTried;public int ContentRounds,YoutubePasses,CdnPasses;public bool CdnOk;
+  public bool Selectable {get{return Attempts==2 && Good==2 && ContentRounds==2 && YoutubePasses==2 && CdnPasses==2 && CdnOk && Youtube=="Both names resolved";}}
+  public Result(string n,string h){Name=n;Host=h;}
+  public void RecordContentRound(bool youtube,bool cdn){ContentRounds++;if(youtube)YoutubePasses++;if(cdn)CdnPasses++;Youtube=YoutubePasses==ContentRounds?"Both names resolved":"Missing or unconfirmed address";CdnOk=CdnPasses==ContentRounds;}
+  public string AddressSummary(){if(Host=="noads.libredns.gr")return "Encrypted hostname only (no plain IPv4 filter).";if(!Selectable)return "Plain IPv4 checks skipped: encrypted provider did not qualify.";return WorkingIPs.Count==0?"No verified plain IPv4 addresses.":("Plain IPv4 replies: "+String.Join(", ",WorkingIPs));}
+  public static double Median(IEnumerable<double> src){var a=src.OrderBy(x=>x).ToArray();return a.Length==0?-1:(a[(a.Length-1)/2]+a[a.Length/2])/2;}
+  public string Row(){return String.Format(CultureInfo.InvariantCulture,"{0}: {1}/{2} replies | lookup {3} | TLS + connect {4} | sample {5} | YouTube DNS: {6} ({8}/2 rounds) | {7}",Name,Good,Attempts,Format(Median(Query.Select(i=>(double)i)),"ms"),Format(Median(Setup.Select(i=>(double)i)),"ms"),Format(Median(Speed),"Mbps"),Youtube,Status,YoutubePasses);}
+  static string Format(double v,string unit){return v<0?"--":v.ToString("0.#",CultureInfo.InvariantCulture)+" "+unit;}
+ }
+ public sealed class DnsWire {
+  static int Word(byte[] b, int i){if(i<0||i+1>=b.Length)throw new InvalidDataException();return (b[i]<<8)|b[i+1];}
+  static string Name(byte[] b, ref int pos){var labels=new List<string>();int p=pos,step=0,end=-1,total=0;var seen=new HashSet<int>();for(;;){if(p<0||p>=b.Length||++step>128||!seen.Add(p))throw new InvalidDataException();int n=b[p++];if((n&192)==192){if(p>=b.Length)throw new InvalidDataException();if(end<0)end=p+1;p=((n&63)<<8)|b[p];continue;}if(n>63||p+n>b.Length||(total+=n+1)>255)throw new InvalidDataException();if(n==0){pos=end<0?p:end;return String.Join(".",labels);}labels.Add(Encoding.ASCII.GetString(b,p,n).ToLowerInvariant());p+=n;}}
+  public static byte[] Ask(string h,int id){var q=new List<byte>(new byte[]{(byte)(id>>8),(byte)id,1,0,0,1,0,0,0,0,0,0});foreach(var s in h.Split('.')){q.Add((byte)s.Length);q.AddRange(Encoding.ASCII.GetBytes(s));}q.AddRange(new byte[]{0,0,1,0,1});return q.ToArray();}
+  public static bool Public(byte[] a){return a.Length==4&&a[0]!=0&&a[0]!=10&&a[0]!=127&&a[0]<224&&!(a[0]==100&&a[1]>=64&&a[1]<=127)&&!(a[0]==169&&a[1]==254)&&!(a[0]==172&&a[1]>=16&&a[1]<=31)&&!(a[0]==192&&(a[1]==168||a[1]==0||a[1]==2))&&!(a[0]==198&&(a[1]==18||a[1]==19||a[1]==51&&a[2]==100))&&!(a[0]==203&&a[1]==0&&a[2]==113);}
+  public static IPAddress Parse(byte[] b,string h,int id){if(b.Length<12||Word(b,0)!=id||(Word(b,2)&0xFA0F)!=0x8000||Word(b,4)!=1)throw new InvalidDataException();int p=12;if(Name(b,ref p)!=h||Word(b,p)!=1||Word(b,p+2)!=1)throw new InvalidDataException();p+=4;var alias=new Dictionary<string,string>();var ips=new Dictionary<string,IPAddress>();int count=Word(b,6);if(count>1024)throw new InvalidDataException();for(int j=0;j<count;j++){string owner=Name(b,ref p);int t=Word(b,p),c=Word(b,p+2),len=Word(b,p+8);p+=10;if(p+len>b.Length)throw new InvalidDataException();if(c==1&&t==5){int k=p;string v=Name(b,ref k);if(k!=p+len)throw new InvalidDataException();alias[owner]=v;}if(c==1&&t==1&&len==4){byte[] a=new byte[4];Array.Copy(b,p,a,0,4);if(Public(a))ips[owner]=new IPAddress(a);}p+=len;}for(int j=0;j<16;j++){IPAddress ip;if(ips.TryGetValue(h,out ip))return ip;string n;if(!alias.TryGetValue(h,out n))break;h=n;}return null;}
+  public static byte[] Read(Stream stream,int n){if(n<1||n>65535)throw new InvalidDataException();byte[] b=new byte[n];for(int k=0;k<n;){int r=stream.Read(b,k,n-k);if(r<1)throw new EndOfStreamException();k+=r;}return b;}
+ }
+ public sealed class Run {
+  const string TestHost="fsn1-speed.hetzner.com";
+  public Result[] Rows={new Result("Control D","p2.freedns.controld.com"),new Result("DNS4EU","noads.joindns4.eu"),new Result("dnsforge","dnsforge.de"),new Result("LibreDNS","noads.libredns.gr"),new Result("AdGuard","dns.adguard-dns.com")};
+  volatile bool stopped; public volatile bool Finished; public volatile string Progress="Starting",Report=""; public volatile string Baseline="Not tested"; TcpClient live;Process curl;object gate=new object();
+  public static string Recommend(Result[] r){var complete=r.Where(x=>x.Selectable&&x.Query.Count==2&&x.Speed.Count==2).OrderBy(x=>Result.Median(x.Query.Select(n=>(double)n))).ToArray();if(complete.Length<2)return "No ranking: fewer than two providers completed both rounds and the compatibility checks.";var a=complete[0];var b=complete[1];double x1=Result.Median(a.Query.Select(n=>(double)n)),x2=Result.Median(b.Query.Select(n=>(double)n));if(x2-x1<Math.Max(5,x1*0.15)||a.Query.Max()>=b.Query.Min())return "No clear lookup winner among the providers that completed both rounds.";return "Quickest repeatable DNS lookups here: "+a.Name+". This does not make the broadband line faster.";}
+  public static string[] TestIPv4(string host){switch(host){
+   case "p2.freedns.controld.com":return new[]{"76.76.2.2","76.76.10.2"};
+   case "noads.joindns4.eu":return new[]{"86.54.11.13","86.54.11.213"};
+   case "dnsforge.de":return new[]{"49.12.67.122","91.99.154.175","176.9.93.198","176.9.1.117"};
+   case "dns.adguard-dns.com":return new[]{"94.140.14.14","94.140.15.15"};default:return new string[0];}}
+  static int networkVersion;static Run(){try{System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged+=(s,e)=>Interlocked.Increment(ref networkVersion);System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged+=(s,e)=>Interlocked.Increment(ref networkVersion);}catch{}}
+  int checkedNetwork;public long CompletedAt;static long Tick(){return Stopwatch.GetTimestamp();}
+  public static bool Fresh(bool complete,long ageMs,bool networkSame){return complete && networkSame && ageMs>=0 && ageMs<900000;}
+  public bool IsCurrent(){return Fresh(Finished && Progress=="Complete" && CompletedAt>0,(Tick()-CompletedAt)*1000/Stopwatch.Frequency,checkedNetwork==Volatile.Read(ref networkVersion));}
+  public bool ProbePlain(string address,string hostName){Check();try{var ip=IPAddress.Parse(address);if(!DnsWire.Public(ip.GetAddressBytes()))return false;
+    using(var udp=new UdpClient(AddressFamily.InterNetwork)){udp.Connect(ip,53);int id=Guid.NewGuid().GetHashCode()&65535;var request=DnsWire.Ask(hostName,id);udp.Send(request,request.Length);var timer=Stopwatch.StartNew();while(timer.ElapsedMilliseconds<1000){Check();if(!udp.Client.Poll(75000,SelectMode.SelectRead))continue;
+    IPEndPoint peer=null;var data=udp.Receive(ref peer);if(peer==null||!peer.Address.Equals(ip)||peer.Port!=53||data.Length>4096)continue;return DnsWire.Parse(data,hostName,id)!=null;}return false;}}
+    catch(OperationCanceledException){throw;}catch(NetworkChangedException){throw;}catch{return false;}}
+  public void LimitTo(string[] hosts){if(Finished || hosts==null)throw new InvalidOperationException();Rows=Rows.Where(r=>hosts.Contains(r.Host)).ToArray();}
+  public void Cancel(){stopped=true;lock(gate){try{if(live!=null)live.Close();}catch{}try{if(curl!=null&&!curl.HasExited)curl.Kill();}catch{}}}
+  sealed class NetworkChangedException:Exception{}
+  void Check(){if(stopped)throw new OperationCanceledException();if(checkedNetwork!=Volatile.Read(ref networkVersion))throw new NetworkChangedException();}
+  void Wait(IAsyncResult a,int ms){var w=Stopwatch.StartNew();while(!a.AsyncWaitHandle.WaitOne(75)){Check();if(w.ElapsedMilliseconds>=ms)throw new TimeoutException();}Check();}
+  public void Start(){checkedNetwork=Volatile.Read(ref networkVersion);Task.Run((Action)Worker);}
+  IPAddress Query(string host,string q,out int setup,out int lookup){setup=lookup=0;Check();using(var c=new TcpClient()){lock(gate){Check();live=c;}try{c.SendTimeout=2800;c.ReceiveTimeout=2800;var w=Stopwatch.StartNew();var ar=c.BeginConnect(host,853,null,null);Wait(ar,3500);c.EndConnect(ar);using(var tls=new SslStream(c.GetStream(),false)){var auth=tls.BeginAuthenticateAsClient(host,null,SslProtocols.Tls12,true,null,null);Wait(auth,3500);tls.EndAuthenticateAsClient(auth);setup=(int)w.ElapsedMilliseconds;int id=Guid.NewGuid().GetHashCode()&65535;var bytes=DnsWire.Ask(q,id);w.Restart();tls.WriteByte((byte)(bytes.Length>>8));tls.WriteByte((byte)bytes.Length);tls.Write(bytes,0,bytes.Length);var sz=DnsWire.Read(tls,2);var data=DnsWire.Read(tls,(sz[0]<<8)|sz[1]);lookup=(int)w.ElapsedMilliseconds;return DnsWire.Parse(data,q,id);}}finally{lock(gate){live=null;}}}}
+  public static double SpeedResult(string text,int exit){var a=text.Trim().Split(' ');int bytes,code;double total,first;if(exit!=0||a.Length!=4||!Int32.TryParse(a[0],out code)||code!=206||!Int32.TryParse(a[1],out bytes)||bytes!=1048576||!Double.TryParse(a[2],NumberStyles.Float,CultureInfo.InvariantCulture,out first)||!Double.TryParse(a[3],NumberStyles.Float,CultureInfo.InvariantCulture,out total)||Double.IsNaN(first)||Double.IsInfinity(first)||Double.IsNaN(total)||Double.IsInfinity(total)||first<0||total-first<0.001)return -1;return Math.Round(bytes*8/1e6/(total-first),1);}
+  double Download(IPAddress ip){Check();if(ip!=null&&!DnsWire.Public(ip.GetAddressBytes()))return -1;bool win=Environment.OSVersion.Platform==PlatformID.Win32NT;string binary=win?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"curl.exe"):"/usr/bin/curl";if(!File.Exists(binary))return -1;var psi=new ProcessStartInfo(binary,"--disable --silent --noproxy * --proto =https --connect-timeout 3 --max-time 8 --max-filesize 1048576 --range 0-1048575 --output "+(win?"NUL":"/dev/null")+" --write-out \"%{http_code} %{size_download} %{time_starttransfer} %{time_total}\" "+(ip==null?"":"--resolve "+TestHost+":443:"+ip+" ")+"https://"+TestHost+"/100MB.bin"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};using(var p=new Process()){p.StartInfo=psi;try{lock(gate){Check();p.Start();curl=p;}while(!p.WaitForExit(80))Check();Check();return SpeedResult(p.StandardOutput.ReadToEnd(),p.ExitCode);}finally{lock(gate){try{if(!p.HasExited)p.Kill();}catch{}curl=null;}}}}
+  public static string Error(Exception e){if(e is TimeoutException)return "Timed out";if(e is AuthenticationException)return "TLS verification failed";if(e is SocketException||e is IOException)return "Connection or DNS reply unavailable";return "Test unavailable";}
+  void Worker(){try{Progress="Checking PC download";double baseline=Download(null);Baseline=baseline<0?"Unavailable":baseline.ToString("0.#",CultureInfo.InvariantCulture)+" Mbps";if(Rows.Length==0)throw new InvalidOperationException();int offset=(int)((uint)Guid.NewGuid().GetHashCode()%(uint)Rows.Length);for(int round=0;round<2;round++){for(int j=0;j<Rows.Length;j++){Check();var p=Rows[(offset+(round==0?j:Rows.Length-1-j))%Rows.Length];Progress=p.Name+", round "+(round+1)+" of 2";int s,l;p.Attempts++;try{var ip=Query(p.Host,TestHost,out s,out l);if(ip==null){p.Status="No usable test-server address";continue;}p.Good++;p.Setup.Add(s);p.Query.Add(l);bool a=false,b=false,cdn=false;
+       try{a=Query(p.Host,"www.youtube.com",out s,out l)!=null;}catch(OperationCanceledException){throw;}catch(NetworkChangedException){throw;}catch{Check();}
+       try{b=Query(p.Host,"youtubei.googleapis.com",out s,out l)!=null;}catch(OperationCanceledException){throw;}catch(NetworkChangedException){throw;}catch{Check();}
+       try{cdn=Query(p.Host,"cdn.jsdelivr.net",out s,out l)!=null;}catch(OperationCanceledException){throw;}catch(NetworkChangedException){throw;}catch{Check();}
+       p.RecordContentRound(a&&b,cdn);double speed=Download(ip);if(speed>=0)p.Speed.Add(speed);p.Status=speed<0?"Download unavailable":"Completed";}catch(OperationCanceledException){throw;}catch(Exception e){Check();p.Status=Error(e);}}}
+  foreach(var p in Rows){if(!p.Selectable)continue;foreach(string addr in TestIPv4(p.Host)){Check();Progress=p.Name+", checking router addresses";p.IpTried++;if(ProbePlain(addr,"example.com") && ProbePlain(addr,"www.youtube.com") && ProbePlain(addr,"youtubei.googleapis.com") && ProbePlain(addr,"cdn.jsdelivr.net"))p.WorkingIPs.Add(addr);}}
+  Check();Progress=checkedNetwork==Volatile.Read(ref networkVersion)?"Complete":"Network changed; test again";CompletedAt=Tick();}catch(OperationCanceledException){Progress="Stopped";}catch(NetworkChangedException){Progress="Network changed; test again";}catch(Exception){Progress="Incomplete";}finally{var sb=new StringBuilder();sb.AppendLine("PC network test | "+Progress+" | baseline download: "+Baseline);foreach(var p in Rows){sb.AppendLine(p.Row());if(Progress=="Complete")sb.AppendLine("  TizenTube CDN: "+(p.CdnPasses+"/2 rounds confirmed")+". "+p.AddressSummary());}sb.AppendLine(Progress=="Complete"?Recommend(Rows):"No recommendation from an incomplete test.");sb.Append("Lookup is measured after TLS connects. Download is a short HTTPS sample, not line capacity or Fire TV speed. Repeated DNS checks do not prove video playback or which video adverts will play. No settings changed.");Report=sb.ToString();Finished=true;}}
+ }
+}
+'@
+}
+
+function Get-CurrentDnsTest([string]$HostName) {
+    if ($HostName -cin $script:PlaybackExcludedHosts) {return}
+    $snapshot=Get-Variable ProviderTestSnapshot -Scope Script -ErrorAction SilentlyContinue
+    if ($null -eq $snapshot -or $null -eq $snapshot.Value -or -not $snapshot.Value.IsCurrent()) {return}
+    foreach ($row in $snapshot.Value.Rows) {if ($row.Host -ceq $HostName -and $row.Selectable) {return $row}}
+}

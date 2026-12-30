@@ -1,6 +1,6 @@
-﻿# Fire TV Tidy 2.14.5. Windows PowerShell 5.1 and PowerShell 7 compatible.
+﻿# Dwell Manager 2.16.34. Windows PowerShell 5.1 and PowerShell 7 compatible.
 Set-StrictMode -Version 2.0
-$script:AppVersion = '2.16.0'
+$script:AppVersion = '2.16.34'
 $script:AdbPath = $null
 $script:AdbDiagnostics=New-Object 'System.Collections.Generic.List[object]'
 $script:Target = $null
@@ -8,6 +8,7 @@ $script:LogHandler = $null
 $script:ProgressHandler = $null
 $script:PumpHandler = $null
 $script:CancelRequested = $false
+$script:TidyReadOnlyWatch=$null;$script:TidyReadOnlyLimitSeconds=60;$script:TidyReadOnlyPullPath='';$script:TidyReadOnlyPullBytes=0
 $script:Catalogue = @{}
 $script:DefaultSuggestions = @{}
 $script:DefaultMinimumSdk = @{}
@@ -27,6 +28,8 @@ function Set-TidyProgress([string]$Stage,[string]$App='') {
         'CheckingConnection' {'Checking the selected TV connection...'}
         'Connecting' {'Connecting to the selected TV...'}
         'Authorising' {'Waiting for the TV debugging connection...'}
+        'AwaitingApproval' {'Waiting for TV approval…'}
+        'VerifyingApproval' {'Checking the approved TV connection...'}
         'Reconnecting' {'Retrying the selected TV connection...'}
         'IdentifyingTV' {'Checking the TV identity...'}
         'IdentifyingFreeview' {'Identifying Freeview Programme Guide...'}
@@ -129,6 +132,235 @@ function New-AdbTimeoutException([string[]]$Arguments,[int]$Seconds) {
     return $exception
 }
 
+# Publisher-reviewed Google SDK Platform-Tools archives. SHA256 pins are build-time
+# constants, never learned from a user's executable or a live HTTP response.
+# Archive provenance: Verification/ADB-Dependency-Review.md.
+$script:ReviewedAdbReleases=@(
+    [pscustomobject]@{Version='37.0.3';Url='https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip';Size=8188601L;Sha256='89d108360a3bf2924d3bea837239edaccc22fd6ff5befd3787c4348a9fe4f09d';Files=@{
+        'adb.exe'=@{Size=8659608L;Sha256='bae5ce98846b19caa74a34900850caa8b21d01976932b2ad83baeb5de5651aee'}
+        'AdbWinApi.dll'=@{Size=108184L;Sha256='ed20abfb8b423029a2278d3947c1a1235774afd1b0e0e08405591e6f1d237a49'}
+        'AdbWinUsbApi.dll'=@{Size=73368L;Sha256='ac658211ac7991ce581f4f2efff86358abdca8eb1bc0f38d7686cbf4215f7c1f'}
+        'etc1tool.exe'=@{Size=457368L;Sha256='32cea567ca398471bdef6996808b5bd1d6485f22cf9d00b5196400428a1244e6'}
+        'fastboot.exe'=@{Size=2519704L;Sha256='f8335c9f07a945aa5226418906f0be42c6349def16643343549174e55ac7c789'}
+        'hprof-conv.exe'=@{Size=53400L;Sha256='87416afa4fc929718018e620529e09f23a0c0317213a2011134c4eef435a3bf5'}
+        'make_f2fs.exe'=@{Size=479384L;Sha256='01a711f897a2bba5098e166eda714d6beb162902e34f9743796f31f1c7168b9b'}
+        'make_f2fs_casefold.exe'=@{Size=479384L;Sha256='87e64412a6baa06b86137307b9e860d2550ae617f7f0503e86854242456fea7a'}
+        'mke2fs.conf'=@{Size=1157L;Sha256='ad58a58dcdd24d85055814ca9cac67db89d4e67c434e96774bdce0d0a007d067'}
+        'mke2fs.exe'=@{Size=768152L;Sha256='555e63c35a7b4df426aebb69a09d9c30648379bd800f94d4009ccc1f0429f10b'}
+        'NOTICE.txt'=@{Size=1155305L;Sha256='50ba5419a9e1f9e1236dec2aabb18c0a179d225e29155567c9b0baf2fc94a302'}
+        'source.properties'=@{Size=38L;Sha256='360a713f5700c3a1b2d5bbb8ed01c6d1ade768c3f7971df668b7234c057561a9'}
+        'sqlite3.exe'=@{Size=3102872L;Sha256='e62172b0b2a97e408381a9fc38d3c4650bf9489966dd7d4b750a77f043aec515'}
+    }}
+    [pscustomobject]@{Version='37.0.1';Url='https://dl.google.com/android/repository/platform-tools_r37.0.1-win.zip';Size=8044989L;Sha256='45f4d63113e895ebde0c90f194099a4676b6ac653bd28d54314a9e022bbc1a99';Files=@{
+        'adb.exe'=@{Size=8273560L;Sha256='b4a6b455702684652cccf7b46258b29e653538904359a58fd4931cf3ef286b3f'}
+        'AdbWinApi.dll'=@{Size=108184L;Sha256='c1d653030b4bde65d3e07e4d0b0979e17be56df1436cdd15528630f27808050d'}
+        'AdbWinUsbApi.dll'=@{Size=73368L;Sha256='0710e894d9b40f71a670c13c694079d564c92c1279da382cfe4850983aaebe1b'}
+        'etc1tool.exe'=@{Size=451224L;Sha256='ee9bb89bb770badcfeb12bb9a3c4095682fb2ea0105487f9f16e440c582064a3'}
+        'fastboot.exe'=@{Size=2429080L;Sha256='b2d9cbff4ce9ae7eb448cfc831bafc867935f50f5be38f8f81057fd7eb3b8d86'}
+        'hprof-conv.exe'=@{Size=52888L;Sha256='70cfef266dd9d94922679be159901cec3218561be946347e6e4a7577fc81dede'}
+        'libwinpthread-1.dll'=@{Size=243016L;Sha256='f2044c755e39efc5d47f47c5a942178dd6d79dc8945bb182dc8753d10e2a4269'}
+        'make_f2fs.exe'=@{Size=473752L;Sha256='a1d8e18474636972e4ebaf2617ac17c880e76642fad7fa3e51ae5cd3c1fe5d17'}
+        'make_f2fs_casefold.exe'=@{Size=473752L;Sha256='9ac076516c2a1f620df24e148660becf3e7d4102b46ddda66970d35c59db2962'}
+        'mke2fs.conf'=@{Size=1157L;Sha256='ad58a58dcdd24d85055814ca9cac67db89d4e67c434e96774bdce0d0a007d067'}
+        'mke2fs.exe'=@{Size=763544L;Sha256='308304852b1f1a1449e9d9115332ab908b8a54b99f460ed1df5d109decef5be7'}
+        'NOTICE.txt'=@{Size=1154131L;Sha256='38ec8c6f5b7799c223ffeab1f9e81c2d5fc67b5e56d6424f649630ca1ee1a811'}
+        'source.properties'=@{Size=38L;Sha256='2dccd788c0234d8cf7f7457377e57f57527a86a629c6ed54feb8af0f549dac38'}
+        'sqlite3.exe'=@{Size=3031704L;Sha256='234d9e6c475c6e9ba07498a1ad96a6a32840fbfdc74e50277e1a94cbac48abdc'}
+    }}
+    [pscustomobject]@{Version='36.0.2';Url='https://dl.google.com/android/repository/platform-tools_r36.0.2-win.zip';Size=7708640L;Sha256='b024d4f319d6ad3004de1ba7b96a5c7c5f3512e8b14126308d598b4ab93dcead';Files=@{
+        'adb.exe'=@{Size=7741592L;Sha256='56656270da132f44e9cb4fb86a12ba965635c80423d43dcdd944d9fec4ab4622'}
+        'AdbWinApi.dll'=@{Size=108184L;Sha256='a00cf631dd12c82561ffccefdb1a99a27c527253b04f06ca8fc1bb86ba2148c4'}
+        'AdbWinUsbApi.dll'=@{Size=73368L;Sha256='e4d72d5ba3bf4b027f1b7a3781aae0b04712c1a52244bea277fb57dd75a85702'}
+        'etc1tool.exe'=@{Size=449688L;Sha256='c100a74ac999f19da36d8913dff7162891bc2c89e888eef78845fc593d6eaaae'}
+        'fastboot.exe'=@{Size=2096280L;Sha256='561bec25f791d2ee75ed57ac84a09960c9fadb62f531240a6896fba1cb091d1d'}
+        'hprof-conv.exe'=@{Size=52888L;Sha256='e6bb4f25f90feb621cce9a0c5d08046a3d2bd4519551d8575d5a01ea3717f05c'}
+        'libwinpthread-1.dll'=@{Size=243016L;Sha256='6712db9c72a863d6b1f3ba63f183b9f2cf194033c3a03e1b3ecdbdfb94a79b58'}
+        'make_f2fs.exe'=@{Size=468120L;Sha256='993f1fcbcb8e235b6e9e5f1eee74d692cec647b91d0f3bb4ad0b0dc3383795c9'}
+        'make_f2fs_casefold.exe'=@{Size=468120L;Sha256='9279c47cf7e7be879163a21e5684d562b1894b578eb968a4a3cb17414a802e1b'}
+        'mke2fs.conf'=@{Size=1157L;Sha256='ad58a58dcdd24d85055814ca9cac67db89d4e67c434e96774bdce0d0a007d067'}
+        'mke2fs.exe'=@{Size=759960L;Sha256='e1f44c772c023ac6e21d5b1a406eb21b54c1c7ae81a8f1c0122c771a6cf16703'}
+        'NOTICE.txt'=@{Size=1161702L;Sha256='bfedfb7b22c5d204baecbccfbb9a6de6e848ef19f9318088f15769bfbf4b8f79'}
+        'source.properties'=@{Size=38L;Sha256='6f16c7815ee0a1b820ca24c8fdad8e26f07da492b22c2b370c6db136425a2136'}
+        'sqlite3.exe'=@{Size=3005080L;Sha256='27e94eca64f9927cc20d4e3cae6afea29b6fae263d517bc652aeec0a2bee415c'}
+    }}
+    [pscustomobject]@{Version='36.0.0';Url='https://dl.google.com/android/repository/platform-tools_r36.0.0-win.zip';Size=7138784L;Sha256='12c2841f354e92a0eb2fd7bf6f0f9bf8538abce7bd6b060ac8349d6f6a61107c';Files=@{
+        'adb.exe'=@{Size=6641760L;Sha256='1e1c2280b90b3f01ad84cd8df4858b1b1995012814f3ca8893bcc3ba3848edec'}
+        'AdbWinApi.dll'=@{Size=108128L;Sha256='9a56e72fe1372cb722a80c00b79dcecf2b37165884e470ed05f00c668c0043b0'}
+        'AdbWinUsbApi.dll'=@{Size=73312L;Sha256='5e77ccb2f25cd3a97553745adf1cd28a5fe8137cf64613b7fef9c6f92ff91f37'}
+        'etc1tool.exe'=@{Size=454240L;Sha256='e0b3ae98dffbe02766861ce7fb539d8dde8c5e2d5addb5f41fbdbd55fde3dede'}
+        'fastboot.exe'=@{Size=2050144L;Sha256='04a4105ecbd9407e1dd65d6e7301b62ae96fdbd64ece3ce8cddb8059193abbeb'}
+        'hprof-conv.exe'=@{Size=54368L;Sha256='6ce5a2a4e890e7f5c72f7deb5ddfabf4d48c5aabb4e0b951b8083416d63679dd'}
+        'libwinpthread-1.dll'=@{Size=242960L;Sha256='055f5a8693720186e21bfd35f68aead1510f1a7d104f8cd8485c0ed6bcb42a94'}
+        'make_f2fs.exe'=@{Size=487008L;Sha256='b7311675c22980fead6f2e79a6b2a7652f7114cf76a4c52b88d24efb9640ef8f'}
+        'make_f2fs_casefold.exe'=@{Size=487008L;Sha256='839ce0abd71771b2d7edb86a219ce22756b4f062dc54db5c06caf51a784da569'}
+        'mke2fs.conf'=@{Size=1157L;Sha256='ad58a58dcdd24d85055814ca9cac67db89d4e67c434e96774bdce0d0a007d067'}
+        'mke2fs.exe'=@{Size=759392L;Sha256='e471dd11b4afa217ed05f520c408f22340001b83f39647a541fca6f37bb34c13'}
+        'NOTICE.txt'=@{Size=1089730L;Sha256='b319ee2dc88f5d38b0921b0349bf6f7a1f7b30453ecef2180a74989503d7f704'}
+        'source.properties'=@{Size=38L;Sha256='382f8b27c4af692501671a83e725217629c45883cfedeb29a1a3fd8e5b191677'}
+        'sqlite3.exe'=@{Size=2924640L;Sha256='b2e3241ff4cee0cd9b6cf70ae8cf5cd8bbc0b43e86cb8174407800b1bc435320'}
+    }}
+)
+function Get-ReviewedAdbRelease { return $script:ReviewedAdbReleases[0] }
+function Get-ReviewedAdbHash([IO.Stream]$Stream) {
+    $hash=[Security.Cryptography.SHA256]::Create()
+    try {return ([BitConverter]::ToString($hash.ComputeHash($Stream))).Replace('-','').ToLowerInvariant()} finally {$hash.Dispose()}
+}
+function Assert-ReviewedLocalPath([string]$Path) {
+    if(-not $Path -or -not [IO.Path]::IsPathRooted($Path)){throw 'Choose a complete, local Google Platform-Tools folder. Use Get ADB.'}
+    if($Path -match '^[\\/]{2}'){throw 'Network and special device paths are not allowed for ADB. Use Get ADB.'}
+    $full=[IO.Path]::GetFullPath($Path)
+    if([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT){
+        if($full -notmatch '^[A-Za-z]:\\' -or $full.Substring(2).Contains(':')){throw 'Only local, ordinary file paths are allowed for ADB. Use Get ADB.'}
+        $drive=New-Object IO.DriveInfo([IO.Path]::GetPathRoot($full))
+        if($drive.DriveType -notin @([IO.DriveType]::Fixed,[IO.DriveType]::Removable)){throw 'ADB must be on a local fixed or removable drive. Use Get ADB.'}
+    }
+    $cursor=$full
+    while($cursor){
+        $item=Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
+        if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'ADB files cannot use junctions, symbolic links or other redirected paths. Use a normal local folder or Get ADB.'}
+        $parent=[IO.Directory]::GetParent($cursor)
+        if($null -eq $parent){break}
+        $cursor=$parent.FullName
+    }
+    return $full
+}
+function Open-ReviewedAdbPath([string]$Path,[switch]$Complete) {
+    $held=New-Object 'System.Collections.Generic.List[System.IO.FileStream]'
+    try{
+        if(-not $Path -or [IO.Path]::GetFileName($Path) -ine 'adb.exe' -or -not (Test-Path -LiteralPath $Path -PathType Leaf)){
+            throw 'ADB is missing or not a named executable. Use Get ADB to obtain the reviewed Google Platform-Tools.'
+        }
+        $full=Assert-ReviewedLocalPath $Path
+        $folder=Split-Path -Parent $full
+        $expected=@($script:ReviewedAdbReleases | Where-Object {$_.Files['adb.exe'].Size -eq (Get-Item -LiteralPath $full -Force).Length})
+        if(-not $expected.Count){throw 'This ADB is not a reviewed Google release. Nothing was run. Use Get ADB.'}
+        $adb=[IO.File]::Open($full,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$held.Add($adb)
+        $actualHash=Get-ReviewedAdbHash $adb
+        $matching=@($expected | Where-Object {$_.Files['adb.exe'].Size -eq $adb.Length -and $_.Files['adb.exe'].Sha256 -ceq $actualHash})
+        if($matching.Count -ne 1){throw 'The ADB file differs from the reviewed Google release. Nothing was run. Use Get ADB.'}
+        $release=$matching[0]
+        $actual=@(Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop)
+        # package.xml is ordinary SDK Manager-generated metadata, never executed;
+        # all other sibling files must occur in the same reviewed archive. This
+        # prevents a valid adb.exe beside a different DLL or extra load candidate.
+        $foreign=@($actual | Where-Object {-not $release.Files.ContainsKey($_.Name) -and $_.Name -ine 'package.xml'})
+        if($foreign.Count -and -not $Complete -and $release.Version -ceq '37.0.1' -and (Get-Command Assert-ScrcpyFolder -CommandType Function -ErrorAction SilentlyContinue)){
+            # Its ADB binaries are byte-identical to Google's 37.0.1. Verify the
+            # entire pinned scrcpy release, holding all ordinary files during the
+            # command, before allowing the otherwise unfamiliar sibling set.
+            if($actual.Count -ne 16){throw 'Unexpected ADB/scrcpy folder layout. Nothing was run.'}
+            foreach($entry in $actual){
+                if($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $entry.Length -gt 40000000){throw 'The ADB/scrcpy folder contains an invalid file. Nothing was run.'}
+                if($entry.Name -ieq 'adb.exe'){continue}
+                $s=[IO.File]::Open($entry.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$held.Add($s)
+            }
+            $null=Assert-ScrcpyFolder $folder (Get-ScrcpyRelease)
+            foreach($dll in @('AdbWinApi.dll','AdbWinUsbApi.dll')){
+                $matchingDll=@($held | Where-Object {[IO.Path]::GetFileName($_.Name) -ieq $dll})
+                if($matchingDll.Count -ne 1 -or $matchingDll[0].Length -ne $release.Files[$dll].Size -or (Get-ReviewedAdbHash $matchingDll[0]) -cne $release.Files[$dll].Sha256){throw 'The ADB/scrcpy dependency does not match Google. Nothing was run.'}
+            }
+            return [pscustomobject]@{Path=$full;Folder=$folder;Release=$release;Handles=$held}
+        }
+        foreach($entry in $actual){
+            if($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or (-not $release.Files.ContainsKey($entry.Name) -and ($Complete -or $entry.Name -ine 'package.xml'))){
+                throw 'The ADB folder contains a redirected or unexpected file. Choose a clean official Platform-Tools folder or use Get ADB. Nothing was run.'
+            }
+            if($entry.Name -ieq 'adb.exe' -or $entry.Name -ieq 'package.xml'){continue}
+            $spec=$release.Files[$entry.Name]
+            if($entry.Length -ne $spec.Size){throw ('The reviewed ADB folder file '+$entry.Name+' has changed. Nothing was run. Use Get ADB.')}
+            $stream=[IO.File]::Open($entry.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$held.Add($stream)
+            if($stream.Length -ne $spec.Size -or (Get-ReviewedAdbHash $stream) -cne $spec.Sha256){throw ('The reviewed ADB folder file '+$entry.Name+' has changed. Nothing was run. Use Get ADB.')}
+        }
+        $names=@($actual | ForEach-Object {$_.Name})
+        $required=if($Complete){@($release.Files.Keys)}else{@('adb.exe','AdbWinApi.dll','AdbWinUsbApi.dll')}
+        foreach($name in $required){if($name -notin $names){throw ('Missing reviewed ADB file '+$name+'. Extract the complete official Platform-Tools or use Get ADB.')}}
+        if($Complete -and $names.Count -ne $release.Files.Count){throw 'The extracted Platform-Tools folder is incomplete or unexpected.'}
+        return [pscustomobject]@{Path=$full;Folder=$folder;Release=$release;Handles=$held}
+    }catch{
+        foreach($s in $held){$s.Dispose()};throw
+    }
+}
+function Close-ReviewedAdbPath($Verification){if($null -ne $Verification){foreach($s in $Verification.Handles){$s.Dispose()}}}
+function Assert-ReviewedAdbPath([string]$Path,[switch]$Complete){$verified=Open-ReviewedAdbPath $Path -Complete:$Complete;Close-ReviewedAdbPath $verified}
+function Set-ReviewedAdbProcessEnvironment($Info){
+    if([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT){
+        $system=[Environment]::GetFolderPath('System');$windows=[Environment]::GetFolderPath('Windows')
+        if(-not $system -or -not $windows){throw 'Windows could not provide its system directory. Nothing was run.'}
+        $Info.EnvironmentVariables['Path']=$system+';'+$windows
+    }
+    # The manager operates on local ADB server + explicitly selected TV, not a
+    # server redirected to another address by inherited environment variables.
+    foreach($name in @('ADB_SERVER_SOCKET','ADB_SERVER_PORT','ANDROID_ADB_SERVER_PORT','ANDROID_ADB_SERVER_ADDRESS')){$Info.EnvironmentVariables.Remove($name)}
+}
+function Expand-ReviewedAdbArchive([string]$Archive,[string]$Destination){
+    # No files are extracted until the exact official archive is authenticated
+    # and the complete flat entry allowlist checked. Use the same held stream.
+    $release=Get-ReviewedAdbRelease
+    $archivePath=Assert-ReviewedLocalPath $Archive
+    $parent=Assert-ReviewedLocalPath (Split-Path -Parent $Destination)
+    if(Test-Path -LiteralPath $Destination){throw 'An existing ADB folder was preserved. Nothing was overwritten.'}
+    $destinationPath=Join-Path $parent ([IO.Path]::GetFileName($Destination))
+    $stream=[IO.File]::Open($archivePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$zip=$null
+    try{
+        if($stream.Length -ne $release.Size -or (Get-ReviewedAdbHash $stream) -cne $release.Sha256){throw 'The Google download differs from the reviewed official archive. Nothing was extracted or run.'}
+        $stream.Position=0
+        Add-Type -AssemblyName System.IO.Compression
+        $zip=New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Read,$true)
+        $seen=@{};$dirSeen=$false
+        foreach($entry in $zip.Entries){
+            if($entry.FullName -ceq 'platform-tools/' -and $entry.Length -eq 0 -and -not $dirSeen){$dirSeen=$true;continue}
+            if($entry.FullName -cnotmatch '^platform-tools/[A-Za-z0-9_.-]+$'){throw 'Unexpected Platform-Tools archive path. Nothing was extracted.'}
+            $name=$entry.FullName.Substring(15)
+            if($name -cin @('.','..') -or $name -cnotin @($release.Files.Keys) -or $seen.ContainsKey($name) -or $entry.Length -ne $release.Files[$name].Size){throw 'Unexpected Platform-Tools archive entry. Nothing was extracted.'}
+            $seen[$name]=$true
+        }
+        if(-not $dirSeen -or $seen.Count -ne $release.Files.Count){throw 'Incomplete Platform-Tools archive. Nothing was extracted.'}
+        $null=Assert-ReviewedLocalPath $parent
+        if(Test-Path -LiteralPath $destinationPath){throw 'An existing ADB folder was preserved. Nothing was overwritten.'}
+        $null=[IO.Directory]::CreateDirectory($destinationPath)
+        $null=Assert-ReviewedLocalPath $destinationPath
+        foreach($entry in $zip.Entries){
+            if($entry.FullName -ceq 'platform-tools/'){continue}
+            $null=Assert-ReviewedLocalPath $destinationPath
+            $path=Join-Path $destinationPath $entry.FullName.Substring(15)
+            $inputStream=$entry.Open();$output=$null
+            try{$output=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);$inputStream.CopyTo($output)}finally{if($null -ne $output){$output.Dispose()};$inputStream.Dispose()}
+            $null=Assert-ReviewedLocalPath $path
+        }
+        Assert-ReviewedAdbPath (Join-Path $destinationPath 'adb.exe') -Complete
+        return $destinationPath
+    }finally{if($null -ne $zip){$zip.Dispose()};$stream.Dispose()}
+}
+
+function Remove-ReviewedAdbStaging([string]$Temporary){
+    # Only the flat paths created by our own extractor/Downloader are removed.
+    # Do not recurse through unexpected files, directories or redirect points.
+    $root=Assert-ReviewedLocalPath $Temporary
+    if([IO.Path]::GetFileName($root) -cnotmatch '^download-[a-fA-F0-9]{32}$'){throw 'Refusing to remove an unrecognized ADB staging folder.'}
+    $files=New-Object 'System.Collections.Generic.List[string]';$dirs=New-Object 'System.Collections.Generic.List[string]'
+    foreach($entry in @(Get-ChildItem -LiteralPath $root -Force)){
+        if($entry.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected redirected ADB staging path.'}
+        if($entry.PSIsContainer){
+            if($entry.Name -cne 'platform-tools'){throw 'Unexpected ADB staging subdirectory.'}
+            $dirs.Add($entry.FullName)
+            foreach($child in @(Get-ChildItem -LiteralPath $entry.FullName -Force)){
+                if($child.PSIsContainer -or ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not (Get-ReviewedAdbRelease).Files.ContainsKey($child.Name)){throw 'Unexpected ADB staging file.'}
+                $files.Add($child.FullName)
+            }
+        }elseif($entry.Name -ceq 'platform-tools.zip'){$files.Add($entry.FullName)}else{throw 'Unexpected ADB staging file.'}
+    }
+    foreach($name in $files){$null=Assert-ReviewedLocalPath $name;[IO.File]::Delete($name)}
+    foreach($dir in $dirs){$null=Assert-ReviewedLocalPath $dir;[IO.Directory]::Delete($dir,$false)}
+    $null=Assert-ReviewedLocalPath $root;[IO.Directory]::Delete($root,$false)
+}
+
+function New-AdbPrerequisiteException([string]$Message,[switch]$SelectionRejected) {
+    $problem=New-Object InvalidOperationException($Message)
+    $problem.Data['AdbPrerequisite']=$true
+    if($SelectionRejected){$problem.Data['AdbSelectionRejected']=$true}
+    return $problem
+}
+
 function Invoke-Adb {
     param([string[]]$AdbArguments, [int]$TimeoutSeconds = 35, [switch]$AllowFailure)
     if ($AdbArguments.Count -gt 0 -and $AdbArguments[0] -in @('-d','-e','-t')) { throw 'Only an explicit network TV address is supported.' }
@@ -136,11 +368,21 @@ function Invoke-Adb {
         if ($AdbArguments.Count -lt 3) { throw 'Missing network target.' }
         $null=ConvertTo-NetworkTarget $AdbArguments[1] -RequirePort
     }
-    if (-not $script:AdbPath -or -not (Test-Path -LiteralPath $script:AdbPath -PathType Leaf)) {
-        throw 'ADB is missing. Use Get ADB or Choose adb.exe.'
+    if($null -ne $script:TidyReadOnlyWatch){
+        if($script:CancelRequested){throw 'Read-only scan stopped. No app or setting changed.'}
+        $remaining=$script:TidyReadOnlyLimitSeconds-$script:TidyReadOnlyWatch.Elapsed.TotalSeconds
+        if($remaining -le 0){throw 'Read-only scan time limit reached. Nothing changed.'}
+        $TimeoutSeconds=[math]::Max(1,[math]::Min($TimeoutSeconds,[math]::Ceiling($remaining)))
     }
+    # Revalidate the actual files immediately before every process start, not
+    # merely when a path was selected. Keep read handles until the command ends.
+    $verified=$null;$process=$null
+    try {
+    try {$verified=Open-ReviewedAdbPath $script:AdbPath} catch {throw (New-AdbPrerequisiteException $_.Exception.Message)}
     $info = New-Object System.Diagnostics.ProcessStartInfo
-    $info.FileName = $script:AdbPath
+    $info.FileName = $verified.Path
+    $info.WorkingDirectory = $verified.Folder
+    Set-ReviewedAdbProcessEnvironment $info
     $info.Arguments = ($AdbArguments | ForEach-Object { ConvertTo-ProcessArgument $_ }) -join ' '
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
@@ -151,17 +393,27 @@ function Invoke-Adb {
     $info.StandardErrorEncoding = New-Object Text.UTF8Encoding($false)
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $info
-    try {
         $null = $process.Start()
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         $watch = [Diagnostics.Stopwatch]::StartNew()
         while (-not $process.WaitForExit(80)) {
             Update-TidyUI
+            if($null -ne $script:TidyReadOnlyWatch -and ($script:CancelRequested -or $script:TidyReadOnlyWatch.Elapsed.TotalSeconds -ge $script:TidyReadOnlyLimitSeconds -or ($script:TidyReadOnlyPullPath -and (Test-Path -LiteralPath $script:TidyReadOnlyPullPath -PathType Leaf) -and (Get-Item -LiteralPath $script:TidyReadOnlyPullPath).Length -gt $script:TidyReadOnlyPullBytes))){
+                try{$process.Kill()}catch{};$null=$process.WaitForExit(3000)
+                throw 'Read-only scan stopped or reached its time/file limit. No app or setting changed.'
+            }
             if ($watch.Elapsed.TotalSeconds -gt $TimeoutSeconds) {
                 $process.Kill()
                 $null = $process.WaitForExit(3000)
                 throw (New-AdbTimeoutException $AdbArguments $TimeoutSeconds)
+            }
+        }
+        if($null -ne $script:TidyReadOnlyWatch){
+            while(-not ($stdout.IsCompleted -and $stderr.IsCompleted)){
+                Update-TidyUI
+                if($script:CancelRequested -or $script:TidyReadOnlyWatch.Elapsed.TotalSeconds -ge $script:TidyReadOnlyLimitSeconds){throw 'Read-only scan stopped before command output completed. Nothing changed.'}
+                Start-Sleep -Milliseconds 30
             }
         }
         $process.WaitForExit()
@@ -172,7 +424,7 @@ function Invoke-Adb {
         if ($result.Code -ne 0 -and -not $AllowFailure) { throw "ADB failed: $out $err" }
         return $result
     } catch {Add-AdbDiagnostic $AdbArguments $null $_.Exception.Message;throw}
-    finally { $process.Dispose() }
+    finally { if($null -ne $process){$process.Dispose()};Close-ReviewedAdbPath $verified }
 }
 
 function Invoke-TV([string]$Command, [switch]$AllowFailure, [int]$TimeoutSeconds = 35) {
@@ -200,6 +452,8 @@ function ConvertTo-NetworkTarget([string]$Address,[switch]$RequirePort) {
     if (@($ip.Split('.') | Where-Object { [int]$_ -gt 255 }).Count -gt 0 -or $port -lt 1 -or $port -gt 65535) {
         throw 'That IP address or port is invalid.'
     }
+    # A leading zero must not be interpreted differently by TCP or adb.
+    $ip=(@($ip.Split('.') | ForEach-Object {([int]$_).ToString([Globalization.CultureInfo]::InvariantCulture)}) -join '.')
     return "${ip}:$port"
 }
 
@@ -228,9 +482,9 @@ function Add-AdbDiagnostic([string[]]$Arguments,$Result,[string]$Failure='') {
     if ($Arguments[0] -ceq 'devices') {$out=(@($out -split "`r?`n" | Where-Object {$_ -notmatch '^\S+\s+(?:device|offline|unauthorized)\b' -or $_ -match '^\d{1,3}(?:\.\d{1,3}){3}:\d+\s'}) -join "`r`n")}
     foreach ($name in @('out','err')) {if ((Get-Variable $name -ValueOnly).Length -gt 4096) {Set-Variable $name ((Get-Variable $name -ValueOnly).Substring(0,4096)+' [truncated]')}}
     $now=[DateTime]::Now.ToString('HH:mm:ss')
-    if ($Arguments.Count -eq 3 -and $Arguments[0] -ceq '-s' -and $Arguments[2] -ceq 'get-state' -and $null -ne $Result -and $Result.Code -eq 0 -and $out -ceq 'device' -and -not $err -and -not $Failure -and $script:AdbDiagnostics.Count) {
+    if ($null -ne $Result -and -not $Failure -and $script:AdbDiagnostics.Count -and ($Arguments[0] -ceq 'devices' -or ($Arguments.Count -eq 3 -and $Arguments[0] -ceq '-s' -and $Arguments[2] -ceq 'get-state'))) {
         $last=$script:AdbDiagnostics[$script:AdbDiagnostics.Count-1]
-        if ($last.Command -ceq $command -and $last.Path -ceq $script:AdbPath -and $last.Code -eq 0 -and $last.Out -ceq 'device' -and -not $last.Error -and -not $last.Failure) {$last.RepeatCount++;$last.LastSeen=$now;return}
+        if($last.Command -ceq $command -and $last.Path -ceq $script:AdbPath -and $last.Code -eq $Result.Code -and $last.Out -ceq $out -and $last.Error -ceq $err -and -not $last.Failure){$last.RepeatCount++;$last.LastSeen=$now;return}
     }
     $script:AdbDiagnostics.Add([pscustomobject]@{Time=$now;LastSeen=$now;RepeatCount=1;Path=$script:AdbPath;Command=$command;Code=$(if ($null -ne $Result) {$Result.Code} else {'exception'});Out=$out;Error=$err;Failure=$Failure})
     while ($script:AdbDiagnostics.Count -gt 24) {$script:AdbDiagnostics.RemoveAt(0)}
@@ -247,6 +501,65 @@ function Wait-AdbNetworkReady([string]$Target,[int]$Seconds=4) {
         [Threading.Thread]::Sleep(180)
     } while ($true)
     return [pscustomobject]@{State=$state;Result=$last}
+}
+# Read one selected transport; do not initiate a new connection or send a key here.
+function Get-SelectedAdbTransport([string]$Text,[string]$Target) {
+    $target=ConvertTo-NetworkTarget $Target -RequirePort
+    $rows=@(foreach($line in $Text -split "`r?`n"){
+        if($line -cmatch '^(\d{1,3}(?:\.\d{1,3}){3}:\d{1,5})[	 ]+(device|offline|unauthorized|recovery|bootloader)(?:[	 ]|$)'){
+            $ep=ConvertTo-NetworkTarget $Matches[1] -RequirePort;$state=$Matches[2]
+            if($ep -ceq $target){
+                $id=if($line -cmatch '(?:^|[	 ])transport_id:(\d+)(?:[	 ]|$)'){$Matches[1]}else{''}
+                [pscustomobject]@{State=$state;TransportId=$id}
+            }
+        }
+    })
+    if($rows.Count -eq 1){return $rows[0]}
+    return [pscustomobject]@{State='unknown';TransportId=''}
+}
+function Wait-SelectedAdbApproval([string]$Target,[string]$ExpectedKey,[string]$TransportId='', [int]$Seconds=30,[int]$IntervalMilliseconds=850) {
+    $target=ConvertTo-NetworkTarget $Target -RequirePort
+    $watch=[Diagnostics.Stopwatch]::StartNew();$polls=0;$missing=0
+    Set-TidyProgress 'AwaitingApproval'
+    Write-TidyLog 'ADB reports unauthorized. Waiting for approval on the selected TV; no connection or TV command will be retried.'
+    do {
+        Update-TidyUI
+        if($script:CancelRequested){return [pscustomobject]@{State='cancelled';Polls=$polls}}
+        if($ExpectedKey -and (Get-TVChoiceNetworkKey -AllowNoDiscoveryScope) -cne $ExpectedKey){return [pscustomobject]@{State='network changed';Polls=$polls}}
+        $polls++
+        try {$reply=Invoke-Adb -AdbArguments @('devices','-l') -TimeoutSeconds 2 -AllowFailure
+             $reported=if($reply.Code -eq 0){Get-SelectedAdbTransport $reply.Out $target}else{[pscustomobject]@{State='unknown';TransportId=''}}
+        }catch{if($_.Exception.Data['AdbPrerequisite']){throw};$reported=[pscustomobject]@{State='unknown';TransportId=''}}
+        if($script:CancelRequested){return [pscustomobject]@{State='cancelled';Polls=$polls}}
+        if($ExpectedKey -and (Get-TVChoiceNetworkKey -AllowNoDiscoveryScope) -cne $ExpectedKey){return [pscustomobject]@{State='network changed';Polls=$polls}}
+        if($TransportId -and $reported.TransportId -and $reported.TransportId -cne $TransportId){return [pscustomobject]@{State='transport changed';Polls=$polls}}
+        if(-not $TransportId -and $reported.TransportId){$TransportId=$reported.TransportId}
+        if($reported.State -ceq 'device'){
+            Set-TidyProgress 'VerifyingApproval'
+            try{
+                $args=if($TransportId -match '^\d{1,10}$'){@('-t',$TransportId,'get-state')}else{@('-s',$target,'get-state')}
+                $state=Get-AdbReportedState (Invoke-Adb -AdbArguments $args -TimeoutSeconds 2 -AllowFailure)
+            }catch{$state='unknown'}
+            if($script:CancelRequested){return [pscustomobject]@{State='cancelled';Polls=$polls}}
+            if($ExpectedKey -and (Get-TVChoiceNetworkKey -AllowNoDiscoveryScope) -cne $ExpectedKey){return [pscustomobject]@{State='network changed';Polls=$polls}}
+            if($state -ceq 'device'){return [pscustomobject]@{State='device';Polls=$polls}}
+        }
+        if($reported.State -cin @('offline','unknown','recovery','bootloader')){$missing++}else{$missing=0}
+        if($missing -ge 3){return [pscustomobject]@{State='offline';Polls=$polls}}
+        if($watch.Elapsed.TotalSeconds -ge $Seconds){break}
+        $pause=[Diagnostics.Stopwatch]::StartNew()
+        while($pause.ElapsedMilliseconds -lt $IntervalMilliseconds -and $watch.Elapsed.TotalSeconds -lt $Seconds){
+            Update-TidyUI;if($script:CancelRequested){return [pscustomobject]@{State='cancelled';Polls=$polls}}
+            [Threading.Thread]::Sleep(50)
+        }
+    }while($watch.Elapsed.TotalSeconds -lt $Seconds)
+    return [pscustomobject]@{State='timed out';Polls=$polls}
+}
+function New-AdbAuthorizationException([string]$TransportId='') {
+    $problem=New-Object InvalidOperationException('Allow USB debugging on your TV to continue.')
+    $problem.Data['AdbNeedsApproval']=$true
+    $problem.Data['AdbApprovalTransportId']=$TransportId
+    return $problem
 }
 function Connect-NetworkTV([string]$Address) {
     $networkTarget=ConvertTo-NetworkTarget $Address;$script:Target=$null
@@ -265,13 +578,14 @@ function Connect-NetworkTV([string]$Address) {
             $ready=Wait-AdbNetworkReady $networkTarget
             if ($ready.State -ceq 'device') {$script:Target=$networkTarget;Write-TidyLog 'Using the existing ADB connection. No disconnect or reconnect was needed.';return $networkTarget}
         } else {$ready=[pscustomobject]@{State=$listed;Result=$listing}}
-        if ($ready.State -ceq 'unauthorized') {throw 'ADB reports unauthorized. Accept the debugging request on the TV, then connect again.'}
+        if ($ready.State -ceq 'unauthorized') {throw (New-AdbAuthorizationException ((Get-SelectedAdbTransport $listing.Out $networkTarget).TransportId))}
         if ($ready.State -cin @('bootloader','recovery')) {throw ('ADB reports '+$ready.State+'. Wait for normal Fire TV Home before connecting.')}
         if ($script:CancelRequested) {throw 'Connection stopped.'}
         if ((Get-Command Test-NetworkEndpoint -ErrorAction SilentlyContinue) -and -not (Test-NetworkEndpoint $networkTarget)) {
-            $errorObject=New-Object InvalidOperationException('No TCP response at '+$networkTarget+'. The TV may have moved address, be asleep, or have ADB debugging off. Find TVs checks this local network; no TV change was sent.')
+            $errorObject=New-Object InvalidOperationException('No TCP response at '+$networkTarget+'. The TV may have moved address, be asleep, or have ADB debugging off. Check TVs looks for responding addresses; no TV change was sent.')
             $errorObject.Data['AdbConnectionFailure']=$true;throw $errorObject
         }
+        if ($script:CancelRequested) {throw 'Connection stopped before requesting ADB connection.'}
         Set-TidyProgress 'Connecting'
         $result=Invoke-Adb -AdbArguments @('connect',$networkTarget) -TimeoutSeconds 12 -AllowFailure
         Set-TidyProgress 'Authorising'
@@ -279,12 +593,13 @@ function Connect-NetworkTV([string]$Address) {
         if ($ready.State -cnotin @('device','unauthorized','bootloader','recovery')) {
             Set-TidyProgress 'Reconnecting'
             Write-TidyLog 'ADB has not reported ready after a short wait. Resetting only this TV connection once.'
+            if ($script:CancelRequested) {throw 'Connection retry stopped.'}
             $null=Invoke-Adb -AdbArguments @('disconnect',$networkTarget) -TimeoutSeconds 5 -AllowFailure
             if ($script:CancelRequested) {throw 'Connection retry stopped.'}
             $result=Invoke-Adb -AdbArguments @('connect',$networkTarget) -TimeoutSeconds 12 -AllowFailure
             $ready=Wait-AdbNetworkReady $networkTarget -Seconds 6
         }
-        if ($ready.State -ceq 'unauthorized') {throw 'ADB reports unauthorized. Accept the debugging request on the TV, then connect again.'}
+        if ($ready.State -ceq 'unauthorized') {throw (New-AdbAuthorizationException)}
         if ($ready.State -cne 'device') {
             $message='ADB could not confirm a ready connection to '+$networkTarget+'. Last state: '+$ready.State+'. Open Activity for the ADB path and raw replies. If manual ADB works, choose that same adb.exe under Setup. No TV write was retried.'
             $errorObject=New-Object InvalidOperationException($message);$errorObject.Data['AdbConnectionFailure']=$true;throw $errorObject
@@ -353,6 +668,7 @@ function ConvertFrom-PackageDump([string]$Text) {
         if ([regex]::Matches($body,'(?m)^[ \t]*User 0:[ \t]*[^\r\n]*$').Count -gt 1) {throw ("Live package $name contains conflicting or duplicate user 0 rows. App state could not be verified; reconnect and scan.")}
         $user = [regex]::Match($body, '(?m)^[ \t]*User 0:[ \t]*([^\r\n]*)$')
         $state = [regex]::Match($user.Groups[1].Value, '\benabled=([0-4])\b')
+        $installed = [regex]::Match($user.Groups[1].Value, '\binstalled=(true|false)\b')
         $hidden = [regex]::Match($user.Groups[1].Value, '\bhidden=(true|false)\b')
         $suspended = [regex]::Match($user.Groups[1].Value, '\bsuspended=(true|false)\b')
         foreach ($field in @('enabled=[0-4]','installed=(?:true|false)','hidden=(?:true|false)','suspended=(?:true|false)')) {
@@ -361,15 +677,16 @@ function ConvertFrom-PackageDump([string]$Text) {
         $flags = [regex]::Match($body, '(?m)^\s*(?:pkgFlags|flags)=\[([^\]]*)\]')
         $uid=[regex]::Match($body,'(?m)^\s*(?:userId|sharedUserId)=(\d+)\b')
         $version=[regex]::Match($body,'(?m)^\s*versionName=([^\r\n]+)')
+        $versionRead=([regex]::Matches($body,'(?m)^[ \t]*versionName=[^\r\n]+').Count -eq 1)
         $codePaths=[regex]::Matches($body,'(?m)^\s*codePath=([^\r\n]+)')
         $updatedTimes=[regex]::Matches($body,'(?m)^\s*lastUpdateTime=([^\r\n]+)')
         $packages[$name] = [pscustomobject]@{
             Package=$name; State= $(if ($state.Success) { [int]$state.Groups[1].Value } else { -1 })
-            Installed=($user.Success -and $user.Groups[1].Value -match '\binstalled=true\b')
+            InstalledRead=$installed.Success; Installed=($installed.Success -and $installed.Groups[1].Value -ceq 'true')
             HiddenRead=$hidden.Success; Hidden=($hidden.Success -and $hidden.Groups[1].Value -eq 'true')
             SuspendedRead=$suspended.Success;Suspended=($suspended.Success -and $suspended.Groups[1].Value -eq 'true')
             Flags=$flags.Groups[1].Value; DetailsRead=$flags.Success
-            Uid=$(if ($uid.Success) {[int]$uid.Groups[1].Value} else {-1});Version=$version.Groups[1].Value.Trim()
+            Uid=$(if ($uid.Success) {[int]$uid.Groups[1].Value} else {-1});Version=$version.Groups[1].Value.Trim();VersionRead=$versionRead
             Persistent=($flags.Success -and $flags.Groups[1].Value -match '\bPERSISTENT\b')
             CodePath=$(if ($codePaths.Count -eq 1) {$codePaths[0].Groups[1].Value.Trim()} else {''})
             LastUpdateTime=$(if ($updatedTimes.Count -eq 1) {$updatedTimes[0].Groups[1].Value.Trim()} else {''})
@@ -395,6 +712,7 @@ function ConvertFrom-PackageList([string]$Text, [switch]$AllowEmpty) {
 }
 
 function Get-HardProtection([string]$Package) {
+    if ($Package -ceq 'org.firetvtidy.apps') {return 'Dwell launcher and recovery controls. Keep it available; uninstall separately from TV Settings if wanted.'}
     if ($Package -eq 'dnsfilter.android') { return 'Local DNS filter. Keep it available while testing ad blocking.' }
     if ($Package -in @('com.spocky.projengmenu','me.efesser.flauncher','com.gathin.tvhome','com.ansub.tvhome','io.github.toolicious.homeonfire') -or $Package -match '^com\.wolf\.') {
         return 'Custom home screen or Home-button manager. Keep it on during cleanup.'
@@ -439,7 +757,10 @@ function Get-PackageDecision {
         $requested=Get-RequestedAppRole $Package $Identity
         if ($null -ne $requested) {
             $label=$requested.label;$category='Optional TV apps';$sources+=@('Fire TV Tidy app rules')
-            if ($decision -ne 'Protected') {$decision='Suggested';$suggested=$true;$description=$requested.note}
+            if ($decision -ne 'Protected') {
+                $dynamicGuide=($requested.id -ceq 'freeview' -and $Package -cnotin @($requested.packages))
+                $decision=if($dynamicGuide){'Optional'}else{'Suggested'};$suggested=(-not $dynamicGuide);$description=$requested.note
+            }
         }
     }
     if (Get-Command Get-InstalledFreeviewDisplayName -ErrorAction SilentlyContinue) {
@@ -473,8 +794,43 @@ function Get-StateLabel([int]$State) {
 function Assert-ScanContinue {
     Update-TidyUI
     if ($script:CancelRequested) {throw 'App scan stopped. No app or setting changed during the scan; the previous inventory is not a fresh result.'}
+    if($null -ne $script:TidyReadOnlyWatch -and $script:TidyReadOnlyWatch.Elapsed.TotalSeconds -ge $script:TidyReadOnlyLimitSeconds){throw 'Read-only scan time limit reached. No app or setting changed.'}
 }
 function Get-DeviceScan {
+    param([Alias('RetryPackageRefusals')][switch]$RetryHideRefusals)
+    $oldWatch=$script:TidyReadOnlyWatch;$oldLimit=$script:TidyReadOnlyLimitSeconds
+    $script:TidyReadOnlyWatch=[Diagnostics.Stopwatch]::StartNew();$script:TidyReadOnlyLimitSeconds=60
+    try{return Get-DeviceScanCore -RetryHideRefusals:$RetryHideRefusals}
+    finally{$script:TidyReadOnlyWatch=$oldWatch;$script:TidyReadOnlyLimitSeconds=$oldLimit}
+}
+# Display-only records: user 0 explicitly installed=false AND absent from
+# all three current package lists. Never infer removal from a previous receipt,
+# absent dump fields, other Android users, or simply missing from pm list.
+function Get-DwellUninstalledUserRows($Details,$Installed,$ThirdParty,$Disabled) {
+    $n=0
+    foreach($package in @($Details.Keys|Sort-Object)){
+        if(($n++ % 32) -eq 0){Assert-ScanContinue}
+        $meta=$Details[$package]
+        if($null -eq $meta -or -not $meta.DetailsRead -or -not $meta.PSObject.Properties['InstalledRead'] -or
+            -not $meta.InstalledRead -or $meta.Installed -or
+            $Installed.ContainsKey($package) -or $ThirdParty.ContainsKey($package) -or $Disabled.ContainsKey($package)){continue}
+        $entry=if($script:Catalogue.ContainsKey($package)){$script:Catalogue[$package]}else{$null}
+        $label=if($null -ne $entry){[string]$entry.label}else{$package}
+        $category=if($null -ne $entry){[string]$entry.category}else{'Other known package'}
+        $installType=if($meta.Flags -match '\b(SYSTEM|UPDATED_SYSTEM_APP)\b'){'System app'}else{'User app'}
+        [pscustomobject]@{
+            Package=$package; Label=$label; Category=$category; Decision='Unavailable'
+            Description='Android reports installed=false for user 0 and this package is absent from the current installed lists. No TV app operation is offered. A saved, verified preinstalled removal record may be reviewed separately in Restore; otherwise reinstall availability and app data are not confirmed.'
+            Sources=@('Current Android user 0 package record and package lists'); Suggested=$false
+            CanChange=$false; CanUninstall=$false; State=-1; StateLabel='Uninstalled for this user'
+            KnownRefused=$false; OemRefused=$false; InstallType=$installType; Version=$meta.Version
+            InstalledForUser=$false; InstalledForUserKnown=$true; UninstalledForUser=$true; StateVerified=$true
+            Metadata=[pscustomobject]@{Version=$meta.Version;VersionRead=$meta.VersionRead;CodePath=$meta.CodePath;LastUpdateTime=$meta.LastUpdateTime;Installed=$false}
+            HiddenRead=$false; Hidden=$false; Checked=$false; ThirdParty=$false; TrialEligible=$false; RequestedVisible=$false
+        }
+    }
+}
+function Get-DeviceScanCore {
     param([Alias('RetryPackageRefusals')][switch]$RetryHideRefusals)
     Assert-ScanContinue
     Assert-DeviceReady
@@ -485,7 +841,10 @@ function Get-DeviceScan {
     if (Get-Command Read-RequestedBindings -ErrorAction SilentlyContinue) {Read-RequestedBindings $identity}
     $method=if ($identity.SDK -eq 22) {'Hide'} else {'Disable'}
     $capability=if ($method -eq 'Hide') { Get-LegacyHideCapability } else { [pscustomobject]@{State='Not needed';Description='Package disabling is used on this Android version.'} }
-    $refusals=if (-not $RetryHideRefusals) { Get-KnownPackageRefusals $identity $method $script:HideHistoryRoot } else { @{} }
+    $oemRefusals=@{}
+    $refusals=Get-KnownPackageRefusals $identity $method $script:HideHistoryRoot -DefinitiveRefusals ([ref]$oemRefusals)
+    # Recheck may retry ordinary permission/transient failures, never a recorded OEM protection.
+    if($RetryHideRefusals){$refusals=$oemRefusals}
     Assert-ScanContinue
     Set-TidyProgress 'ReadingApps'
     $all = ConvertFrom-PackageList (Invoke-TV 'pm list packages --user 0').Out
@@ -502,41 +861,63 @@ function Get-DeviceScan {
     $details = ConvertFrom-PackageDump $dump
     # Hidden apps can disappear from pm list packages but still have installed=true in dumpsys.
     foreach ($name in $details.Keys) {if ($details[$name].Installed) {$all[$name]=$true}}
+    # Separate uninstalled-for-this-user rows from every actionable scan row.
+    $uninstalledRows=@(Get-DwellUninstalledUserRows $details $all $third $disabled)
     Assert-ScanContinue
-    $homePackage = (Invoke-TV 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure).Out
+    $homeReply = Invoke-TV 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure
+    $homePackage=$homeReply.Out
+    $homeResolverComponent=''
+    if($homeReply.Code -eq 0 -and -not $homeReply.Error -and $homeReply.Out.Length -le 262144 -and $homeReply.Out -notmatch '(?i)(error:|permission deni|exception|unknown command|no activit)'){$reported=@(($homePackage -split "`n")|ForEach-Object {$_.Trim()}|Where-Object {$_ -cmatch '\A[A-Za-z][A-Za-z0-9_.]{0,159}/[A-Za-z_.$][A-Za-z0-9_.$]{0,159}\z'}|Select-Object -Unique);if($reported.Count -eq 1){$homeResolverComponent=$reported[0]}}
     if ($homePackage -notmatch '(?m)^\s*([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+\s*$') {
         # Fire OS 5 does not have cmd package; the stock Fire TV home remains hard protected.
         $homePackage = 'com.amazon.tv.launcher'
     } else { $homePackage=$Matches[1] }
     $homeCandidates=@{ $homePackage=$true }
     Assert-ScanContinue
-    $homeQuery=(Invoke-TV 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure).Out
+    $homeQueryReply=Invoke-TV 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME' -AllowFailure
+    $homeQuery=$homeQueryReply.Out
+    $reportedHomeComponents=@()
+    if($homeQueryReply.Code -eq 0 -and -not $homeQueryReply.Error -and $homeQueryReply.Out.Length -le 262144 -and $homeQueryReply.Out -notmatch '(?i)(error:|permission deni|exception|unknown command|no activit)'){$reportedHomeComponents=@(($homeQuery -split "`n")|ForEach-Object {$_.Trim()}|Where-Object {$_ -cmatch '\A[A-Za-z][A-Za-z0-9_.]{0,159}/[A-Za-z_.$][A-Za-z0-9_.$]{0,159}\z'}|Select-Object -Unique)}
     foreach ($line in ($homeQuery -split "`n")) {
         if ($line.Trim() -match '^([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+$') { $homeCandidates[$Matches[1]]=$true }
     }
     Assert-ScanContinue
     $accessibility=Get-ActiveAccessibilityPackages
-    if (Get-Command Find-InstalledFreeview -ErrorAction SilentlyContinue) {
+    if (Get-Command Sync-FreeviewScanObservations -ErrorAction SilentlyContinue) {
         $nameContext=[pscustomobject]@{Identity=$identity;HomeCandidates=@($homeCandidates.Keys);Rows=@(foreach ($name in $all.Keys) {[pscustomobject]@{Package=$name;Metadata=$details[$name];Label=$name;StateLabel=$(if ($details[$name]) {Get-StateLabel $details[$name].State} else {'Unreadable'})}})}
-        $null=Find-InstalledFreeview $nameContext
+        Sync-FreeviewScanObservations $nameContext
         Assert-ScanContinue;Set-TidyProgress 'ReadingAppDetails'
     }
-    $rows = @()
+    $rows = New-Object 'System.Collections.Generic.List[object]'
+    $n=0
     foreach ($package in @($all.Keys | Sort-Object)) {
+        if(($n++ % 16) -eq 0){Assert-ScanContinue}
         $meta = $details[$package]
         $decision = Get-PackageDecision $package $meta ($third.ContainsKey($package)) ($homeCandidates.ContainsKey($package)) ($accessibility.ContainsKey($package)) $identity
         $state = if ($meta) { $meta.State } else { -1 }
+        # A live installed list contradicting explicit installed=false does not establish a usable user state.
+        $installedKnown=(-not ($null -ne $meta -and $meta.PSObject.Properties['InstalledRead'] -and $meta.InstalledRead -and -not $meta.Installed))
+        $stateVerified=($installedKnown -and $null -ne $meta -and $meta.DetailsRead -and $meta.PSObject.Properties['InstalledRead'] -and $meta.InstalledRead -and $meta.Installed -and $meta.HiddenRead -and $state -ge 0 -and (($state -in @(2,3)) -eq $disabled.ContainsKey($package)))
+        if(-not $stateVerified){
+            $decision.CanChange=$false;$decision.Decision='Protected';$decision.Suggested=$false
+            $decision.Description='App user state is incomplete or contradictory. No change is offered until a consistent scan. '+$decision.Description
+        }
         # Cross-check independently, rather than trusting a partial dumpsys response.
         if ($meta -and (($state -in @(2,3)) -ne $disabled.ContainsKey($package))) {
             $decision.CanChange=$false; $decision.Decision='Protected'
             $decision.Description='The two package state reads disagree. Scan again. ' + $decision.Description
         }
-        $stateLabel=Get-StateLabel $state
+        $stateLabel=if($stateVerified){Get-StateLabel $state}else{'Not verified'}
         $protectedContext=[bool]((Get-HardProtection $package) -or $homeCandidates.ContainsKey($package) -or $accessibility.ContainsKey($package) -or $decision.Decision -eq 'Protected')
         $canUninstall=if (Get-Command Get-UninstallEligibility -ErrorAction SilentlyContinue) {Get-UninstallEligibility $meta $protectedContext} else {$false}
+        if((Get-Command Test-FreeviewDynamicProtected -ErrorAction SilentlyContinue) -and (Test-FreeviewDynamicProtected $package $identity)){$canUninstall=$false}
         $installType=if (-not $meta -or -not $meta.DetailsRead) {'Unknown'} elseif ($meta.Flags -match '\b(SYSTEM|UPDATED_SYSTEM_APP)\b') {'System app'} else {'User app'}
         $trialEligible=($decision.CanChange -and $state -in @(0,1) -and $meta.HiddenRead -and -not $meta.Hidden -and -not ($meta.SuspendedRead -and $meta.Suspended))
-        if ($meta -and $meta.HiddenRead -and $meta.Hidden) { $stateLabel='Hidden for user 0';$decision.CanChange=$false }
+        if($oemRefusals.ContainsKey($package)){
+            $decision.CanChange=$false;$decision.Decision='Unavailable';$trialEligible=$false;$canUninstall=$false
+            $decision.Description='Fire OS explicitly protected this package on this device and firmware. No further removal or disabling is offered. '+$decision.Description
+        }
+        elseif ($stateVerified -and $meta.Hidden) { $stateLabel='Hidden for user 0';$decision.CanChange=$false }
         elseif ($method -eq 'Hide' -and $decision.CanChange -and ($capability.State -eq 'Denied' -or -not $meta.HiddenRead)) {
             $decision.CanChange=$false;$decision.Decision='Unavailable'
             $decision.Description=$(if ($capability.State -eq 'Denied') {'The shell permission needed for legacy hiding is not granted. '} else {'The original hidden flag could not be read. '}) + $decision.Description
@@ -551,14 +932,16 @@ function Get-DeviceScan {
         if (Get-Command Get-InstalledFreeviewDisplayName -ErrorAction SilentlyContinue) {
             $requestedVisible=($requestedVisible -or [bool](Get-InstalledFreeviewDisplayName $package $identity))
         }
-        $rows += [pscustomobject]@{
+        $rows.Add([pscustomobject]@{
             Package=$package; Label=$decision.Label; Category=$decision.Category; Decision=$decision.Decision
             Description=$decision.Description; Sources=$decision.Sources; Suggested=$decision.Suggested
-            CanChange=$decision.CanChange; State=$state; StateLabel=$stateLabel;KnownRefused=$refusals.ContainsKey($package)
+            CanChange=$decision.CanChange; State=$state; StateLabel=$stateLabel;KnownRefused=$refusals.ContainsKey($package);OemRefused=$oemRefusals.ContainsKey($package)
             CanUninstall=[bool]$canUninstall;InstallType=$installType;Version=$(if ($meta) {$meta.Version} else {''})
+            InstalledForUser=[bool]$installedKnown;InstalledForUserKnown=[bool]$installedKnown;UninstalledForUser=$false;StateVerified=[bool]$stateVerified
+            Metadata=$(if($meta){[pscustomobject]@{Version=$meta.Version;VersionRead=$meta.VersionRead;CodePath=$meta.CodePath;LastUpdateTime=$meta.LastUpdateTime;Installed=$meta.Installed}}else{$null})
             HiddenRead=($null -ne $meta -and $meta.HiddenRead);Hidden=($null -ne $meta -and $meta.Hidden)
             Checked=$false; ThirdParty=($third.ContainsKey($package) -or $installType -eq 'User app');TrialEligible=[bool]$trialEligible;RequestedVisible=[bool]$requestedVisible
-        }
+        })
     }
     Assert-ScanContinue
     Set-TidyProgress 'CheckingStorage'
@@ -571,22 +954,29 @@ function Get-DeviceScan {
         throw 'The device changed during the scan. Scan again.'
     }
     Assert-ScanContinue
-    Write-TidyLog ("Read {0} installed apps." -f $rows.Count)
+    Write-TidyLog ("Read {0} installed app entries, {1} verified uninstalled-for-user entries (view only)." -f $rows.Count,$uninstalledRows.Count)
     foreach ($app in @($rows | Where-Object RequestedVisible)) {
         $result=if ($app.Hidden -or $app.State -in @(2,3,4)) {'Off; hidden while Hide disabled is ticked.'} elseif ($app.CanChange) {'Ready to review.'} else {$app.Description}
         Write-TidyLog ($app.Label+': '+$app.Package+' | '+$app.StateLabel+' | '+$result)
     }
     if ($method -eq 'Hide') { Write-TidyLog ('API 22 app method: legacy hiding trial. ' + $capability.Description) }
-    if ($refusals.Count) {Write-TidyLog "$($refusals.Count) recorded $($method.ToLowerInvariant()) refusal(s) excluded for this TV and firmware. Use Recheck refused apps only for an explicit retry."}
-    [pscustomobject]@{ Identity=$identity; Rows=$rows; Home=$homePackage; HomeCandidates=@($homeCandidates.Keys); AccessibilityPackages=@($accessibility.Keys); Memory=$memory; Storage=$storage; PackageMethod=$method;HideCapability=$capability;RetryHideRefusals=[bool]$RetryHideRefusals;RetryPackageRefusals=[bool]$RetryHideRefusals;KnownHideRefusals=$(if ($method -eq 'Hide') {$refusals.Count} else {0});KnownPackageRefusals=$refusals.Count;ScannedAt=[DateTime]::UtcNow.ToString('o') }
+    if ($oemRefusals.Count) {Write-TidyLog "$($oemRefusals.Count) explicit OEM-protected package(s) excluded on this TV and firmware, including Recheck."}
+    if ($refusals.Count -gt $oemRefusals.Count) {Write-TidyLog "$($refusals.Count-$oemRefusals.Count) other recorded $($method.ToLowerInvariant()) refusal(s) excluded. Recheck permits an explicit new review."}
+    [pscustomobject]@{ Identity=$identity; Rows=@($rows.ToArray()); UninstalledRows=$uninstalledRows; Home=$homePackage; HomeCandidates=@($homeCandidates.Keys);HomeResolverComponent=$homeResolverComponent;ReportedHomeComponents=$reportedHomeComponents; AccessibilityReadSucceeded=$true;AccessibilityPackages=@($accessibility.Keys); Memory=$memory; Storage=$storage; PackageMethod=$method;HideCapability=$capability;RetryHideRefusals=[bool]$RetryHideRefusals;RetryPackageRefusals=[bool]$RetryHideRefusals;KnownHideRefusals=$(if ($method -eq 'Hide') {$refusals.Count} else {0});KnownPackageRefusals=$refusals.Count;ScannedAt=[DateTime]::UtcNow.ToString('o') }
 }
 
 function Get-KnownHideRefusals($Identity,[string]$Root) {
     return Get-KnownPackageRefusals $Identity 'Hide' $Root
 }
 
-function Get-KnownPackageRefusals($Identity,[ValidateSet('Hide','Disable')][string]$Method,[string]$Root) {
-    $refused=@{}
+function Test-DefinitiveOemDisableRefusal([string]$Package,[string]$Reply) {
+    Assert-PackageName $Package
+    # Match the exact package in an OEM SecurityException, not generic errors,
+    # text labels, other packages, permission denials or timeouts.
+    return ($Reply -cmatch ('(?m)^\s*java\.lang\.SecurityException: Cannot disable a protected package: '+[regex]::Escape($Package)+'[ \t]*\r?$'))
+}
+function Get-KnownPackageRefusals($Identity,[ValidateSet('Hide','Disable')][string]$Method,[string]$Root,[ref]$DefinitiveRefusals=$null) {
+    $refused=@{};$oem=@{};if($null -ne $DefinitiveRefusals){$DefinitiveRefusals.Value=$oem}
     if (-not $Root) { return $refused }
     $folder=Join-Path $Root $Identity.Id.Substring(0,16)
     if (-not (Test-Path -LiteralPath $folder -PathType Container)) { return $refused }
@@ -603,16 +993,19 @@ function Get-KnownPackageRefusals($Identity,[ValidateSet('Hide','Disable')][stri
             # Hiding/disabling use different permissions. Keep their histories separate.
             $kind=if ($Method -eq 'Hide') {'HiddenPackage'} else {'Package'}
             $sameMethod=($op.Kind -eq $kind -or ($Method -eq 'Disable' -and $op.Kind -ceq 'ExperimentalPackage' -and $op.Method -ceq 'DisableUser'))
+            $oemMethod=($op.Kind -ceq 'Package' -or ($op.Kind -ceq 'ExperimentalPackage' -and $op.Method -ceq 'DisableUser'))
+            if($oemMethod -and $op.Status -ceq 'Refused' -and $op.PSObject.Properties['Error'] -and (Test-DefinitiveOemDisableRefusal $op.Name ([string]$op.Error))){$oem[$op.Name]=$true}
             if (-not $sameMethod -or $op.Status -notin @('Done','Refused','Unconfirmed','Attempting') -or $seen.ContainsKey($op.Name)) { continue }
             $seen[$op.Name]=$true
             if ($op.Status -eq 'Refused') { $refused[$op.Name]=$true }
         }
     }
+    foreach($package in $oem.Keys){$refused[$package]=$true}
     return $refused
 }
 
 function Get-ConcisePackageRefusal([string]$Message) {
-    if ($Message -match '(?i)Cannot disable a protected package') {return 'Fire OS protects this package on this build. It stays on; the next normal scan excludes another attempt.'}
+    if ($Message -match '(?i)Cannot disable a protected package') {return 'Fire OS protects this package on this build. It stays unchanged; all later scans on this firmware exclude another attempt.'}
     if ($Message -match '(?i)(SecurityException|Permission Denial|permission denied|not granted|MANAGE_USERS)') {return 'Fire OS refused the required permission. The app stays unchanged; no bypass is attempted.'}
     if ($Message -match '(?i)new hidden state:\s*false') {return 'The hide was not applied: hidden=false. The app remains visible on this firmware. A permission grant or a hide that worked for another app does not prove this package can be hidden.'}
     if ($Message -match '(?i)(unknown command|unknown option|invalid option|usage:|not found)') {return 'This firmware refused the package command. The original app state was retained.'}
@@ -699,6 +1092,7 @@ function Get-DataStorage {
 
 function Get-ActiveAccessibilityPackages {
     $result=Invoke-TV 'settings get secure enabled_accessibility_services'
+    if($result.Code -ne 0 -or $result.Error){throw 'Could not read active accessibility services reliably. Scan again.'}
     $value=$result.Out.Trim()
     $packages=@{}
     if (-not $value -or $value -eq 'null') { return $packages }
@@ -849,6 +1243,7 @@ function Get-MullvadDnsNotice([string]$HostName) {
 }
 
 # Public filtering presets. These are DNS-over-TLS hostnames, not DoH URLs.
+$script:PlaybackExcludedHosts=@()
 $script:PublicDnsProviders=@(
     [pscustomobject]@{Id='controld';Label='Control D - Ads & Tracking';HostName='p2.freedns.controld.com';Summary='Free public preset for malware, ads and trackers. No account required. Public presets do not support your own domain exceptions.';Page='https://docs.controld.com/docs/free-dns'},
     [pscustomobject]@{Id='dns4eu';Label='DNS4EU - Protective + ad blocking';HostName='noads.joindns4.eu';Summary='Free public European resolver for security threats, advertising and tracking domains. Some apps can reject ad blocking.';Page='https://joindns4.eu/for-public'},
@@ -1010,8 +1405,7 @@ function Invoke-ChangePlan {
             if ($operation.Before.Name -ne $operation.Name -or $operation.After.Name -ne $operation.Name -or -not $operation.After.Exists -or $operation.After.Value -cne $expected) { throw 'A proposed setting change is not allowed.' }
             if ($operation.Name -like 'private_dns*' -and $identity.SDK -lt 28) { throw 'Private DNS is unsupported on this Android version.' }
         } elseif ($operation.Kind -eq 'Permission') {
-            Assert-HomeOnFirePermissionOperation $operation
-            if ($identity.SDK -notin @(28,29,30)) { throw 'Home on Fire permission setup is offered only for documented Fire OS 7/8 builds.' }
+            throw 'New protected-settings permission grants are not supported. No change or journal was created.'
         } else { throw 'Unknown proposed change.' }
     }
     Assert-ProposedDnsOperations $Operations
@@ -1041,6 +1435,7 @@ function Invoke-ChangePlan {
             Assert-DeviceReady
             if ($operation.Kind -in @('Package','HiddenPackage')) {
                 $metadata=Get-LivePackageMetadata $operation.Name
+                if(Get-Command Assert-FreeviewObservationForWrite -ErrorAction SilentlyContinue){Assert-FreeviewObservationForWrite $identity $operation.Name $metadata}
                 $row=$scanRows[$operation.Name]
                 $liveAccess=Get-ActiveAccessibilityPackages
                 $homeProtected=($Scan.Home -eq $operation.Name)
@@ -1249,7 +1644,7 @@ function Invoke-UndoJournal([string]$Path) {
 
 function Get-ScanReport($Scan) {
     $lines = New-Object 'System.Collections.Generic.List[string]'
-    $lines.Add('Fire TV Tidy ' + $script:AppVersion + ' - read-only scan')
+    $lines.Add('Dwell Manager ' + $script:AppVersion + ' - read-only scan')
     $lines.Add('Scanned: ' + $Scan.ScannedAt)
     foreach ($name in @('Model','Device','Build','Android','SDK','Fingerprint','IdKind','Hardware','Transport')) { $lines.Add($name + ': ' + [string]$Scan.Identity.$name) }
     if ($Scan.PSObject.Properties['PackageMethod']) { $lines.Add('App method: ' + $Scan.PackageMethod);$lines.Add('Legacy hiding permission: ' + $Scan.HideCapability.Description) }
@@ -1278,17 +1673,17 @@ function Get-HomeOnFirePermission([switch]$AbsentIsDenied) {
 }
 
 function New-HomeOnFirePermissionPlan($Scan) {
-    if ($Scan.Identity.SDK -notin @(28,29,30)) { throw 'Home on Fire documents Fire OS 7/8 support. This build needs a separate compatibility check.' }
-    if (Get-HomeOnFirePermission) { return ,@() }
-    return ,@([pscustomobject]@{Kind='Permission';Name='HomeOnFireSecureSettings';Label='Home on Fire in-app accessibility toggle permission';Before=$false;After=$true;Status='Pending';UndoStatus='';Error=''})
+    throw 'Use Home on Fire through the normal Fire TV Accessibility settings only. Dwell Manager does not grant protected-settings permissions. If that screen is unavailable, keep the launcher as an ordinary app.'
 }
 
 function Set-HomeOnFirePermission([bool]$Granted) {
+    # Preserve revocation of an old Undo record, never create a new protected permission.
+    if($Granted){throw 'New Home on Fire protected-settings grants are not supported. No permission change was sent.'}
     Assert-TidyWriteContinue
-    $verb=if ($Granted) {'grant'} else {'revoke'}
-    $result=Invoke-TV "pm $verb --user 0 io.github.toolicious.homeonfire android.permission.WRITE_SECURE_SETTINGS" -AllowFailure
-    if ((Get-HomeOnFirePermission -AbsentIsDenied:(-not $Granted)) -ne $Granted) { throw "Fire OS refused the Home on Fire permission change. $($result.Out) $($result.Error)" }
+    $result=Invoke-TV 'pm revoke --user 0 io.github.toolicious.homeonfire android.permission.WRITE_SECURE_SETTINGS' -AllowFailure
+    if (Get-HomeOnFirePermission -AbsentIsDenied) {throw "Fire OS refused undoing the old Home on Fire permission. $($result.Out) $($result.Error)"}
 }
+
 
 # Explicit, one-app trials. These use documented package commands, not privilege changes.
 function Get-ExperimentalPackageMethods {
@@ -1327,6 +1722,7 @@ function Get-ExperimentalLiveMetadata($Scan,[string]$Package) {
     $rows=@($Scan.Rows | Where-Object Package -CEQ $Package)
     if ($rows.Count -ne 1 -or -not $rows[0].PSObject.Properties['TrialEligible'] -or -not $rows[0].TrialEligible) {throw 'The experimental app is outside the eligible choices in this scan.'}
     $meta=Get-LivePackageMetadata $Package
+    if(Get-Command Assert-FreeviewObservationForWrite -ErrorAction SilentlyContinue){Assert-FreeviewObservationForWrite $Scan.Identity $Package $meta}
     $active=Get-ActiveAccessibilityPackages
     $trialHomeProtected=($Scan.Home -ceq $Package -or ($Scan.PSObject.Properties['HomeCandidates'] -and $Package -cin $Scan.HomeCandidates))
     $decision=Get-PackageDecision $Package $meta $rows[0].ThirdParty $trialHomeProtected ($active.ContainsKey($Package)) $Scan.Identity

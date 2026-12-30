@@ -21,7 +21,7 @@ function ExpectFailure([scriptblock]$Action,[string]$Message) {
 $payload=(Get-Content -LiteralPath (Join-Path $root 'Windows/PayloadFiles.json') -Raw | ConvertFrom-Json).Files
 $main=Get-Content -LiteralPath (Join-Path $app 'FireTV-Tidy.ps1') -Raw -Encoding UTF8
 $scripts=@(Get-ChildItem -LiteralPath $app -Filter '*.ps1' -File)
-Check ($scripts.Count -eq 19) 'app script count'
+Check ($scripts.Count -eq 20) 'app script count'
 foreach ($file in $scripts) {
     $errors=$tokens=$null
     $null=[System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors)
@@ -37,7 +37,9 @@ function Invoke-TV {throw 'Unexpected transport call.'}
 $null=Import-Catalogue (Join-Path $app 'catalogue.json')
 Import-SuggestionGroups (Join-Path $app 'suggestion-groups.json')
 Import-RequestedApps (Join-Path $app 'requested-apps.json')
-Check ($script:Catalogue.Count -eq 300 -and $script:DefaultSuggestions.Count -eq 9) 'catalogue and defaults'
+Check ($script:Catalogue.Count -eq 301 -and $script:DefaultSuggestions.Count -eq 9) 'catalogue and defaults'
+Check ($script:Catalogue['uk.co.uktv.dave'].decision -ceq 'Optional' -and $script:Catalogue['uk.co.uktv.dave'].label -ceq 'U (UKTV Play)') 'reviewed exact U package catalogue entry'
+Check (-not $script:DefaultSuggestions.ContainsKey('uk.co.uktv.dave')) 'public U is not an automatic suggestion'
 Check ($script:RequestedApps.Count -eq 14 -and $script:SuggestionGroups.Count -eq 5) 'app roles and groups'
 
 $script:tv=[pscustomobject]@{Id=('a'*64);Manufacturer='Amazon';Model='AFT-FIXTURE-2';SDK=30;Device='mock';Fingerprint='fixture'}

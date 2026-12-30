@@ -1,0 +1,11 @@
+Fire TV Tidy 2.16.5 source and independent verification.
+
+Extract the source and pass its root (Source for the personal bundle) to each offline verification script, e.g.
+    pwsh -File Verification/parallel-recheck.ps1 .
+The four original tests in tests/ also run in separate PowerShell sessions. The verification uses controlled fixtures and real ephemeral loopback sockets only. It does not connect to any Fire TV or home LAN; Windows desktop and Fire OS behavior have not been physically tested in this environment. DNS test fixtures do not establish YouTube ad or video playback compatibility.
+
+The exact 2.16.4 baseline was reproduced: a candidate check that waits sequentially behind 38 timed-out candidates reached only 17/40 in 8.22s, missing two responding later candidates. The new bounded parallel confirmation found both and closed all 40 sockets in approximately 1.0–1.46s on controlled input, with the same candidate list and port scope. A real loopback batch independently checked six listeners and six refused ports, with stopped listeners and invalid/duplicate entries. Before and during discovery/candidate confirmation, detected network changes/cancellation prevent stale results and close opened sockets. Optional local ADB cache faults no longer invalidate built-in TCP results, while valid nondefault-port results are preserved.
+
+Additional correctness: the Restart command now revalidates the reviewed TV identity/firmware/network and Stop flag after confirmation; all four adverse fixtures block reboot while approved unchanged and declined paths behave as before. A debugging-approval prompt retains the chosen IP solely as editable retry text (removed from verified list). IPv4 octets are canonicalized as decimal so .010 cannot be separately interpreted by TCP/ADB. Existing provider checks, manual connection, data, profile exclusions and device confirmation requirements are retained.
+
+Both executables have original fixed allowlists and match every App/Licences source entry. Use the matching attached source archive rather than the auto-generated release tag archive if the source branch has not been updated. No live network settings, TVs or Actions were changed during this qualification.

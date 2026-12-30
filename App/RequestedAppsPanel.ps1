@@ -1,20 +1,23 @@
 ﻿function Show-RequestedApps {
     if (-not $script:Scan) {Show-Problem 'Connect and scan first.';return}
-    $dialog=New-Object Windows.Forms.Form;$dialog.Text='Requested apps';$dialog.Size=New-Object Drawing.Size(950,560);$dialog.MinimumSize=New-Object Drawing.Size(850,480);$dialog.StartPosition='CenterParent';$dialog.Font=$script:Form.Font
+    $dialog=New-DwellDialog;$dialog.Text='Requested apps';$dialog.Size=New-Object Drawing.Size(950,560);$dialog.MinimumSize=New-Object Drawing.Size(850,480);$dialog.StartPosition='CenterParent';$dialog.Font=$script:Form.Font;$dialog.AutoScaleMode='Dpi'
     $dialog.Add_Shown({param($sender,$event) Fit-WindowToDesktop $sender})
-    $layout=New-Object Windows.Forms.TableLayoutPanel;$layout.Dock='Fill';$layout.RowCount=4;$layout.ColumnCount=1;$layout.Padding='10,8,10,8'
-    Add-PixelRow $layout 60;Add-PercentRow $layout 100;Add-PixelRow $layout 155;Add-PixelRow $layout 50;$dialog.Controls.Add($layout)
-    $intro=New-Text 'Requested apps appear in the main app list. For an unrecognised variant, open it on the TV and choose Identify open app.'
+    $layout=New-Object Windows.Forms.TableLayoutPanel;$layout.Dock='Fill';$layout.RowCount=5;$layout.ColumnCount=1;$layout.Padding='10,8,10,8'
+    Add-PixelRow $layout 60;Add-PercentRow $layout 100;Add-PixelRow $layout 117;Add-PixelRow $layout 94;Add-PixelRow $layout 38;$dialog.Controls.Add($layout)
+    $intro=New-Text 'Requested apps appear in the main app list. For Freeview, choose Find installed guide, or open an unrecognised app on the TV and choose Identify open app.'
     $intro.Dock='Fill';$intro.AutoSize=$false;$layout.Controls.Add($intro,0,0)
     $list=New-Object Windows.Forms.ListBox;$list.Dock='Fill';$list.DisplayMember='Label';$list.HorizontalScrollbar=$true;$layout.Controls.Add($list,0,1)
     $note=New-Reader;$layout.Controls.Add($note,0,2)
     $buttons=New-Flow;$layout.Controls.Add($buttons,0,3)
-    $refresh=New-Object Windows.Forms.Button;$refresh.Text='Refresh';$refresh.Width=100;$refresh.Height=32
-    $identify=New-Object Windows.Forms.Button;$identify.Text='Identify open app...';$identify.Width=190;$identify.Height=32
-    $forget=New-Object Windows.Forms.Button;$forget.Text='Forget PC match';$forget.Width=155;$forget.Height=32;$forget.Enabled=$false
-    $tick=New-Object Windows.Forms.Button;$tick.Text='Tick found apps';$tick.Width=165;$tick.Height=32
-    $close=New-Object Windows.Forms.Button;$close.Text='Close';$close.Width=100;$close.Height=32;$close.DialogResult='Cancel'
-    $buttons.Controls.AddRange(@($refresh,$identify,$forget,$tick,$close));$dialog.CancelButton=$close
+    $refresh=New-Object DwellButton;$refresh.Text='Refresh';$refresh.Width=100;$refresh.Height=32
+    $identify=New-Object DwellButton;$identify.Text='Identify open app...';$identify.Width=190;$identify.Height=32
+    $findGuide=New-Object DwellButton;$findGuide.Text='Find installed guide...';$findGuide.Width=172;$findGuide.Height=32
+    $forget=New-Object DwellButton;$forget.Text='Forget PC match';$forget.Width=155;$forget.Height=32;$forget.Enabled=$false
+    $tick=New-Object DwellButton;$tick.Text='Tick found apps';$tick.Width=165;$tick.Height=32
+    $close=New-Object DwellButton;$close.Text='Close';$close.Width=100;$close.Height=32;$close.DialogResult='Cancel'
+    $stopGuide=New-Object DwellButton;$stopGuide.Text='Stop';$stopGuide.Width=100;$stopGuide.Height=32;$stopGuide.Visible=$false;$stopGuide.Add_Click({$script:CancelRequested=$true});
+    $phase=New-Text '';$phase.Dock='Fill';$phase.AutoSize=$false;$phase.Margin='4,2,4,2';$phase.Visible=$false;$layout.Controls.Add($phase,0,4)
+    $buttons.Controls.AddRange(@($refresh,$identify,$findGuide,$forget,$tick,$close,$stopGuide));$dialog.CancelButton=$close
     $fill={
         $selected=if ($list.SelectedItem) {$list.SelectedItem.Id} else {''};$list.Items.Clear()
         foreach ($row in @(Get-RequestedAppsStatus $script:Scan)) {$state=$row.Status;$null=$list.Items.Add([pscustomobject]@{Id=$row.Id;Label=$row.Label+'  |  '+$state;Detail=$row.Detail})}
@@ -30,6 +33,18 @@
         Save-RequestedAppBinding $binding $fresh
         Show-Scan (Get-DeviceScan);& $fill
     }})
+    $findGuide.Add_Click({
+        if($script:Busy){return}
+        $controls=@($refresh,$identify,$findGuide,$forget,$tick);$enabled=@($controls|ForEach-Object Enabled)
+        foreach($control in $controls){$control.Enabled=$false};$stopGuide.Visible=$true;$phase.Visible=$true;$script:ToolTaskPhase=$phase
+        try {Run-Task {
+            $fresh=Get-ReviewedDeviceScan
+            $null=Find-InstalledFreeview $fresh
+            if($script:CancelRequested){return}
+            Show-Scan (Get-DeviceScan);& $fill
+        } 'Finding installed guide (optional, up to 45 seconds)'}
+        finally {$script:ToolTaskPhase=$null;$stopGuide.Visible=$false;$phase.Visible=$false;for($i=0;$i -lt $controls.Count;$i++){$controls[$i].Enabled=$enabled[$i]};if($list.SelectedItem){$forget.Enabled=($list.SelectedItem.Id -cin @($script:RequestBindings.Values))}}
+    })
     $forget.Add_Click({Run-Task {
         if (-not $list.SelectedItem) {return};$id=$list.SelectedItem.Id;$fresh=Get-ReviewedDeviceScan
         Remove-RequestedAppBinding $fresh $id;Show-Scan (Get-DeviceScan);& $fill
