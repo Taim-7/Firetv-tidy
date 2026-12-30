@@ -231,7 +231,7 @@ $script:Search=New-Object Windows.Forms.TextBox
 $script:Search.Width=230; $script:Search.Margin='4,6,4,4'
 $script:Filter=New-Object DwellComboBox
 $script:Filter.DropDownStyle='DropDownList'; $script:Filter.Width=180; $script:Filter.Margin='4,6,4,4'
-$script:Filter.Items.AddRange(@('All apps','Installed apps','Enabled apps','Disabled apps','Hidden apps','Uninstalled for this user','Not verified','Eligible for selected action','User apps','System apps','Uninstall candidates','Suggested','Optional','Review','Protected','Unavailable','Refused on this TV','Off / hidden','Selected apps'))
+$script:Filter.Items.AddRange(@('Apps','All apps','Installed apps','Disabled apps','Hidden apps','Uninstalled for this user','Eligible for changes','Disable candidates','Uninstall candidates','Suggested','Selected apps'))
 $script:Filter.SelectedIndex=0
 $suggest=New-Button 'Suggested cleanup' 155; $clear=New-Button 'Untick all' 100; $tickVisible=New-Button 'Tick visible' 110
 $filters.Controls.AddRange(@($script:Search,$script:Filter,$suggest,$clear,$tickVisible)); $appLayout.Controls.Add($filters,0,0)
@@ -486,14 +486,15 @@ $script:UiExceptionHandler=[Threading.ThreadExceptionEventHandler]{param($sender
 function Update-Count {
     $visible=@(foreach ($view in $script:Grid.Rows) {$view.Tag})
     $rows=@(Get-DwellDisplayInventoryRows)
-    $summary=Get-DwellAppSelectionView $rows $visible ([string]$script:ActionMode.SelectedItem)
+    $summary=Get-DwellReviewSelectionView $rows $visible
     $method=if($null -ne $script:Scan -and $script:Scan.PSObject.Properties['PackageMethod']){[string]$script:Scan.PackageMethod}else{''}
     $presentation=Get-DwellActionPresentation ([string]$script:ActionMode.SelectedItem) $method $summary.Selected
     $outside=if($summary.OutsideView){' ('+$summary.OutsideView+' outside this view)'}else{''}
     $script:Count.Text=if($null -eq $script:Scan){'Connect and scan to load apps.'}
        elseif($summary.Shown -gt 0 -and $summary.Protected -eq $summary.Shown -and -not $summary.Selected){"$($summary.Protected) protected apps · No changes available"}
        elseif(-not $summary.Eligible -and -not $summary.Selected){"$($summary.Shown) of $($summary.Total) apps · No eligible apps in this view"}
-       else{"$($summary.Shown) of $($summary.Total) apps · $($summary.Selected) selected to $($presentation.Verb)$outside"}
+       else{"$($summary.Shown) of $($summary.Total) apps · $($summary.Selected) selected$outside"}
+    $script:Tips.SetToolTip($script:Count,'Apps excludes recognised launchers and protected background system components. Choose All apps for the complete inventory; Launchers appears when other launchers are verified installed.')
     Update-InventoryActions $summary $visible
 }
 function Get-DwellFallbackIcon([string]$Label) {
@@ -618,9 +619,23 @@ function Get-DwellGridEditPlan([string[]]$Current,[string[]]$Desired) {
     $insert=[Collections.Generic.List[int]]::new();for($i=0;$i -lt $Desired.Count;$i++){if(-not $keep.Contains($Desired[$i])){$insert.Add($i)}}
     return [pscustomobject]@{Remove=$remove.ToArray();Insert=$insert.ToArray();Kept=$keep.Count}
 }
+function Update-DwellInventoryScopeChoices {
+    $has=Test-DwellHasOtherLaunchers $script:Scan
+    $prior=[string]$script:Filter.SelectedItem
+    $expanded=((Get-Variable AppOptionsExpanded -Scope Script -ErrorAction SilentlyContinue) -and $script:AppOptionsExpanded)
+    $choices=@(Get-DwellInventoryFilterChoices $expanded $has $prior)
+    if((@($script:Filter.Items) -join '|') -ceq ($choices -join '|')){return}
+    $wasBatch=$script:DwellFilterBatch;$script:DwellFilterBatch=$true
+    try{
+        $script:Filter.Items.Clear();$script:Filter.Items.AddRange([object[]]$choices)
+        $script:Filter.SelectedItem=if($prior -cin $choices){$prior}else{'Apps'}
+    }finally{$script:DwellFilterBatch=$wasBatch}
+}
 function Get-DwellVisibleInventoryRows {
-    $rows=@(Get-DwellDisplayInventoryRows)
-    return @(Get-InventoryView $rows ([string]$script:Filter.SelectedItem) $script:Search.Text.Trim() ([string]$script:SortApps.SelectedItem) $script:FeatureIds -HideUnavailable:$script:HideUnavailable.Checked -HideOff:$script:HideOff.Checked -Mode ([string]$script:ActionMode.SelectedItem))
+    $all=@(Get-DwellDisplayInventoryRows)
+    $reported=Get-DwellReportedLauncherPackages $script:Scan
+    $rows=@(Get-DwellScopedInventory $all ([string]$script:Filter.SelectedItem) $reported)
+    return @(Get-InventoryView $rows ([string]$script:Filter.SelectedItem) $script:Search.Text.Trim() ([string]$script:SortApps.SelectedItem) $script:FeatureIds -HideUnavailable:$script:HideUnavailable.Checked -HideOff:$script:HideOff.Checked -SelectionFirst -Mode ([string]$script:ActionMode.SelectedItem))
 }
 function Test-DwellCurrentGridRow($Row) {
     if($null -eq $script:Scan -or $null -eq $Row){return $false}
@@ -632,16 +647,16 @@ function Set-DwellGridTextIfChanged($Cell,[string]$Value) {
 }
 function Set-DwellGridTipIfChanged($Cell,[string]$Value) {if([string]$Cell.ToolTipText -cne $Value){$Cell.ToolTipText=$Value}}
 function Update-DwellGridSelectionRow($GridRow,$Row,[string]$Mode,[string]$Method) {
-    $tick=$GridRow.Cells['Tick'];$on=([bool]$Row.Checked -and (Test-AppActionable $Row $Mode))
+    $tick=$GridRow.Cells['Tick'];$on=([bool]$Row.Checked -and (Test-DwellReviewSelectable $Row))
     if($null -eq $tick.Value -or [bool]$tick.Value -ne $on){[DwellGridCellBridge]::SetChecked($tick,$on)}
-    Set-DwellGridTextIfChanged $GridRow.Cells['Decision'] ([string](Get-DwellDisplayedProposedAction $Row $Mode $Method))
+    Set-DwellGridTextIfChanged $GridRow.Cells['Decision'] ([string](Get-DwellReviewChoiceText $Row))
     $back=if($on -and -not [Windows.Forms.SystemInformation]::HighContrast){[DwellPalette]::Selected}else{[Drawing.Color]::Empty}
     if($GridRow.DefaultCellStyle.BackColor -ne $back){$GridRow.DefaultCellStyle.BackColor=$back}
 }
 function Bind-DwellInventoryGridRow($GridRow,$Row,[string]$Mode,[string]$Method,$Returned) {
     # Tag always references the current authoritative scan row, not a discarded copy.
     if(-not [object]::ReferenceEquals($GridRow.Tag,$Row)){$GridRow.Tag=$Row}
-    $tick=$GridRow.Cells['Tick'];$on=([bool]$Row.Checked -and (Test-AppActionable $Row $Mode))
+    $tick=$GridRow.Cells['Tick'];$on=([bool]$Row.Checked -and (Test-DwellReviewSelectable $Row))
     if($null -eq $tick.Value -or [bool]$tick.Value -ne $on){[DwellGridCellBridge]::SetChecked($tick,$on)}
     $art=$GridRow.Cells['Icon'];$viewOnly=($Row.PSObject.Properties['UninstalledForUser'] -and $Row.UninstalledForUser);$key=[string]$Row.Package+'|'+[string]$Row.Version+$(if($viewOnly){'|not-installed'}else{''})
     $retry=($script:DwellIconDefinitions.ContainsKey($key) -and -not $script:DwellIconAttempts.ContainsKey($key))
@@ -654,18 +669,18 @@ function Bind-DwellInventoryGridRow($GridRow,$Row,[string]$Mode,[string]$Method,
     Set-DwellGridTextIfChanged $GridRow.Cells['App'] ([string]$Row.Label)
     Set-DwellGridTextIfChanged $GridRow.Cells['Group'] ([string]$Row.Category)
     Set-DwellGridTextIfChanged $GridRow.Cells['State'] ([string](Get-DwellDisplayedAppState $Row)+$(if((Test-DwellInstalledForUser $Row) -and $Returned.ContainsKey([string]$Row.Package) -and $Row.InstallType -cin @('System app','User app')){' · Returned'}else{''}))
-    Set-DwellGridTextIfChanged $GridRow.Cells['Decision'] ([string](Get-DwellDisplayedProposedAction $Row $Mode $Method))
+    Set-DwellGridTextIfChanged $GridRow.Cells['Decision'] ([string](Get-DwellReviewChoiceText $Row))
     Set-DwellGridTextIfChanged $GridRow.Cells['Package'] ([string]$Row.Package)
     Set-DwellGridTipIfChanged $GridRow.Cells['Decision'] ([string]$Row.Description)
     Set-DwellGridTipIfChanged $GridRow.Cells['App'] ([string]$Row.Package)
-    $canHide=Test-AppActionable $Row 'Hide/disable';$canRemove=Test-AppActionable $Row 'Uninstall user apps';$eligible=Test-AppActionable $Row $Mode
+    $canHide=Test-AppActionable $Row 'Hide/disable';$canRemove=Test-AppActionable $Row 'Uninstall user apps';$eligible=Test-DwellReviewSelectable $Row
     $hide=Get-DwellActionPresentation 'Hide/disable' $Method;$remove=Get-DwellActionPresentation 'Uninstall user apps' $Method
     Set-DwellGridTextIfChanged $GridRow.Cells['HideAction'] $(if($canHide){$hide.CellText}else{''})
     Set-DwellGridTextIfChanged $GridRow.Cells['RemoveAction'] $(if($canRemove){$remove.CellText}else{''})
     Set-DwellGridTipIfChanged $GridRow.Cells['HideAction'] $(if($canHide){'Stage: '+$hide.ModeText+'. '+$hide.Effect}else{''})
     Set-DwellGridTipIfChanged $GridRow.Cells['RemoveAction'] $(if($canRemove){'Stage: '+$remove.ModeText+'. '+$remove.Effect}else{''})
     if($tick.ReadOnly -eq $eligible){$tick.ReadOnly=-not $eligible}
-    Set-DwellGridTipIfChanged $tick $(if($eligible){''}else{'No selected action is available for this app.'})
+    Set-DwellGridTipIfChanged $tick $(if($eligible){''}else{'No change is available for this app.'})
     # Empty means inherit alternating/selection palette; never leave stale row colors.
     $hc=[Windows.Forms.SystemInformation]::HighContrast
     $back=if($on -and -not $hc){[DwellPalette]::Selected}else{[Drawing.Color]::Empty}
@@ -680,16 +695,10 @@ function Show-Rows {
     $desired=if($PSBoundParameters.ContainsKey('DesiredRows')){@($DesiredRows)}else{@(Get-DwellVisibleInventoryRows)}
     # Force empty arrays to remain arrays under Windows PowerShell pipeline unrolling.
     $desired=@($desired|Where-Object {$null -ne $_})
-    $modeBefore=[string]$script:ActionMode.SelectedItem
-    # Resolve the current applicable action before binding rows. Never change a
-    # staged operation, or silently switch an explicitly action-scoped filter.
-    $allowAutomatic=([string]$script:Filter.SelectedItem -cnotin @('Eligible for selected action','Available actions','Uninstall candidates') -and -not $script:HideUnavailable.Checked)
-    $mode=Sync-DwellApplicableActionMode $desired $allowAutomatic
-    if($mode -cne $modeBefore){
-        $desired=@(Get-DwellVisibleInventoryRows|Where-Object {$null -ne $_})
-        $mode=Sync-DwellApplicableActionMode $desired $false
-        $SelectionOnly=$false
-    }
+    # The checkbox represents a selection, not a chosen operation. Preserve
+    # it while filtering between disable/uninstall candidates.
+    $mode=[string]$script:ActionMode.SelectedItem
+    if($mode -cnotin @('Hide/disable','Uninstall user apps')){$mode='Hide/disable'}
     $grid=$script:Grid;$selected=Get-SelectedInventoryRow;$selectedPackage=if($selected){[string]$selected.Package}else{''}
     $column=if($null -ne $grid.CurrentCell){$grid.CurrentCell.OwningColumn.Name}else{'App'}
     $anchorIndex=-1;$anchor='';$horizontal=0
@@ -714,9 +723,9 @@ function Show-Rows {
             if($row.Package -ceq $selectedPackage){$selectedIndex=$i};if($row.Package -ceq $anchor){$anchorNew=$i}
         }
         # Keep columns and selection stable even when a bulk change makes a view ineligible.
-        $hideVisible=($mode -ceq 'Hide/disable' -and @($desired|Where-Object {Test-AppActionable $_ 'Hide/disable'}).Count -gt 0)
-        $removeVisible=($mode -ceq 'Uninstall user apps' -and @($desired|Where-Object {Test-AppActionable $_ 'Uninstall user apps'}).Count -gt 0)
-        $tickVisibleNow=(@($desired|Where-Object {Test-AppActionable $_ $mode}).Count -gt 0)
+        $hideVisible=$false # direct review buttons own actions, not per-row stage duplicates
+        $removeVisible=$false
+        $tickVisibleNow=(@($desired|Where-Object {Test-DwellReviewSelectable $_}).Count -gt 0)
         foreach($entry in @(@('HideAction',$hideVisible),@('RemoveAction',$removeVisible),@('Tick',$tickVisibleNow))){if($grid.Columns[$entry[0]].Visible -ne $entry[1]){$grid.Columns[$entry[0]].Visible=$entry[1]}}
         if($selectedIndex -ge 0){
             if(-not $grid.Columns[$column].Visible){$column='App'}
@@ -739,6 +748,7 @@ function Show-Scan($Scan) {
     Reset-DeviceViewScope $Scan.Identity -InvalidateObservations
     Reset-AutoSetupView
     $script:Scan=$Scan; $script:Rows=@($Scan.Rows);$script:DwellIconAttempts=@{}
+    Update-DwellInventoryScopeChoices
     $script:DeviceInfo.Text=($Scan.Identity.Model+' | Android API '+$Scan.Identity.SDK)
     $script:ConnectionBadge.Text='Scanned  |  API '+$Scan.Identity.SDK
     $script:Grid.Columns['Tick'].HeaderText='Select'
@@ -776,6 +786,7 @@ function Show-DisconnectedView {
     $retryRefused.Enabled=$false
     $script:Scan=$null;$script:LastDwellHomeCapability=$null;$script:Target=$null;$script:ScanNetworkKey=''; $script:Half.Checked=$false; $script:Dns.Checked=$false
     $script:Rows=@()
+    Update-DwellInventoryScopeChoices
     $script:DeviceInfo.Text=if($script:AdbPath){'Choose a TV, then Connect & scan.'}else{'Get ADB before scanning a TV.'}
     $script:ConnectionBadge.Text='Not connected'
     Clear-StartPreview
@@ -1013,10 +1024,19 @@ function Confirm-Plan([string]$Title,[string]$Text,[string]$ButtonText,[switch]$
     $null=Set-TidyTheme $dialog
     try {$owner=if ($null -ne $script:ToolDialog) {$script:ToolDialog} else {$script:Form};$approved=($dialog.ShowDialog($owner) -eq 'OK');if($approved -and $hasReminder){if($null -ne $KeepRemoved){$KeepRemoved.Value=[bool]$reminder.Checked};if($null -ne $ForgetRemoved){$ForgetRemoved.Value=[bool]$reminder.Checked}};return $approved} finally { $dialog.Dispose() }
 }
-function Apply-Selection([switch]$AppsOnly) {
-    if ([string]$script:ActionMode.SelectedItem -eq 'Uninstall user apps') {Uninstall-SelectedApps;return}
+function Apply-Selection([switch]$AppsOnly,[string[]]$RequestedPackages,[ValidateSet('Hide/disable','Uninstall user apps')][string]$RequestedMode) {
     if (-not $script:Scan) { throw 'Connect and scan your TV first.' }
-    $packages=@($script:Rows | Where-Object { $_.Checked } | ForEach-Object { $_.Package })
+    $explicit=$PSBoundParameters.ContainsKey('RequestedPackages')
+    if($explicit -and (-not $AppsOnly -or -not $RequestedMode -or -not @($RequestedPackages).Count)){throw 'An explicit app review needs a nonempty Apps-only selection and action.'}
+    $mode=if($explicit){$RequestedMode}else{[string]$script:ActionMode.SelectedItem}
+    $packages=@(if($explicit){$RequestedPackages}else{$script:Rows | Where-Object { $_.Checked } | ForEach-Object { $_.Package }})
+    if($explicit){
+        foreach($package in $packages){
+            $row=@($script:Rows|Where-Object Package -CEQ $package)
+            if($row.Count -ne 1 -or -not (Test-AppActionable $row[0] $mode)){throw 'The requested selection is no longer verified and eligible. Refresh the app list.'}
+        }
+    }
+    if ($mode -ceq 'Uninstall user apps') {Uninstall-SelectedApps -Packages $packages;return}
     $half=(-not $AppsOnly -and $script:Half.Checked);$dns=(-not $AppsOnly -and $script:Dns.Checked)
     if ($packages.Count -eq 0 -and -not $half -and -not $dns) { throw 'Select an eligible app first.' }
     $old=$script:Scan
@@ -1190,7 +1210,7 @@ $script:Grid.Add_CellValueChanged({
     if ($script:Filling -or $script:Busy -or $event.RowIndex -lt 0 -or $event.RowIndex -ge $script:Grid.Rows.Count -or $event.ColumnIndex -ne 0) { return }
     $gridRow=$script:Grid.Rows[$event.RowIndex]; $row=$gridRow.Tag
     if (-not (Test-DwellCurrentGridRow $row)) { return }
-    $row.Checked=([bool]$gridRow.Cells[0].Value -and (Test-AppActionable $row ([string]$script:ActionMode.SelectedItem)) -and $null -ne $script:Scan)
+    $row.Checked=([bool]$gridRow.Cells[0].Value -and (Test-DwellReviewSelectable $row) -and $null -ne $script:Scan)
     if ([bool]$gridRow.Cells[0].Value -ne $row.Checked) { $script:Filling=$true;try{[DwellGridCellBridge]::SetChecked($gridRow.Cells[0],[bool]$row.Checked)}finally{$script:Filling=$false} }
     $script:Filling=$true;try{Update-DwellGridSelectionRow $gridRow $row ([string]$script:ActionMode.SelectedItem) ([string]$script:Scan.PackageMethod)}finally{$script:Filling=$false};Update-Count
     # Never remove a current DataGridView row inside CellValueChanged; defer the
@@ -1213,7 +1233,6 @@ $script:Search.Add_TextChanged({Queue-InventorySearch})
 $script:Filter.Add_SelectedIndexChanged({Show-Rows})
 $suggest.Add_Click({
     if ($null -eq $script:Scan) {return}
-    if ([string]$script:ActionMode.SelectedItem -eq 'Uninstall user apps') {Show-Problem 'Choose user apps manually for uninstall. Suggested cleanup keeps app data.';return}
     $set=Get-SuggestedPackageSet $script:Rows $script:FeatureIds;$added=0
     foreach ($row in $script:Rows) {
         if (-not $row.Checked -and $set.ContainsKey($row.Package) -and (Test-AppActionable $row)) {$row.Checked=$true;$added++}
@@ -1226,7 +1245,7 @@ $clear.Add_Click({ if($script:Busy){return};foreach ($row in $script:Rows) { $ro
 $tickVisible.Add_Click({
     if ($script:Busy -or -not $script:Scan) {return}
     $visible=@(Get-DwellVisibleInventoryRows);$mode=[string]$script:ActionMode.SelectedItem
-    foreach ($row in $visible) {if(Test-AppActionable $row $mode){$row.Checked=$true}}
+    foreach ($row in $visible) {if(Test-DwellReviewSelectable $row){$row.Checked=$true}}
     Show-Rows -DesiredRows $visible -SelectionOnly
 })
 $script:Stop.Add_Click({ if ($script:AutomaticActive) {Suspend-AutomaticSetup 'You stopped the automatic run.'}; $script:CancelRequested=$true; $script:Stop.Enabled=$false; Write-TidyLog 'Stop requested. The current command will finish and be recorded first.' })
@@ -1561,7 +1580,7 @@ function Choose-AdbProgram {
 }
 $chooseAdb.Add_Click({Choose-AdbProgram})
 $getAdb.Add_Click({$choice=Get-AdbSetupSelection;Run-Task {Invoke-AdbSetupForScan $choice} 'Set up ADB'})
-$apply.Add_Click({ Run-Task { Apply-Selection -AppsOnly } 'Reviewing selected apps' })
+$apply.Add_Click({Start-DwellDirectReview 'Hide/disable'})
 $retryRefused.Add_Click({ Run-Task {
     Assert-CurrentScan
     Show-Scan (Get-DeviceScan -RetryPackageRefusals)
@@ -1652,7 +1671,7 @@ $script:KeepOffTimer.Add_Tick({
                 if (Test-AutomaticKeepOffNeeded $script:AutomaticWatchIdentity $script:AutomaticWatchPackages) {
                     Write-TidyLog 'A requested app returned. Reading current states before a recorded disable.'
                     $previous=$script:Scan;$fresh=Get-DeviceScan;$fresh=Invoke-AutomaticKeepOff $fresh $script:BackupRoot
-                    Copy-EligibleSelection $previous $fresh ([string]$script:ActionMode.SelectedItem);Show-Scan $fresh
+                    Copy-DwellReviewSelection $previous $fresh;Show-Scan $fresh
                 }
             } catch {
                 Suspend-AutomaticSetup 'The returning-app check stopped. Read Activity before resuming.'

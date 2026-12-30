@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root App/Engine.ps1)
 . (Join-Path $root App/Inventory.ps1)
@@ -55,7 +55,7 @@ $focus=Get-DwellFocusedAppAvailability $off
 Check ($focus.AppSettings -and -not $focus.Disable -and $focus.Uninstall -and -not $focus.Trial) 'disabled user app no duplicate disable or trial'
 $ui=[IO.File]::ReadAllText((Join-Path $root App/InterfacePanel.ps1))
 Check ($ui -match '\$item.Available=\$item.Enabled' -and $ui -match '-Applicable \{Test-DwellSelectedTrial\}' -and $ui -match 'Start-ExperimentalPackageTrial -Package \$row.Package') 'actual menu hides unrelated focus actions; explicit trial scoped to selected package'
-Check ($ui -match 'Test-DwellCurrentGridRow \$selected' -and $ui -match '-Applicable \{Test-DwellRetainedRemovalAvailable\}') 'actual exact installed settings guard and verified retained removal gate'
+Check ($ui -match 'Test-DwellCurrentGridRow \$selected' -and $ui -match '-Applicable \{\(Test-DwellRetainedRemovalAvailable\) -and -not @\(Get-DwellSelectedPreinstalledCandidates\)\.Count\}') 'actual exact installed settings guard and verified retained removal gate'
 "PASS $checks app state and focused actions checks"
 $unknown|Add-Member NoteProperty StateVerified $false;$on|Add-Member NoteProperty StateVerified $true;$off|Add-Member NoteProperty StateVerified $true
 Check (-not (Test-AppActionable $unknown 'Uninstall user apps') -and (Get-DwellAppState $unknown) -ceq 'Not verified') 'explicit StateVerified false blocks changes'

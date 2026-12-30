@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root=Split-Path $PSScriptRoot
 $css=[IO.File]::ReadAllText((Join-Path $root 'Windows/GridCellBridge.cs'))
@@ -31,8 +31,8 @@ foreach($dpi in 96,120,144,192){
 }
 Check ($css -match 'DwellButtonLayout.HorizontalInset\(DeviceDpi\)' -and $css -match 'DwellButtonLayout.VerticalInset\(DeviceDpi\)' -and $css -match 'Padding.Left' -and $ui -match 'Get-DwellButtonFitHeight \$child \$target') 'actual paint and flow sizing share metric'
 Check ($ui -match 'Get-DwellButtonFitHeight \$child \$available' -and $ui -match 'InputMarginTop\(\$Dpi,\$Control.Height\)') 'docked/modal controls use matching sizing'
-Check ($ui -match '\$filters.Controls.AddRange\(@\(\(New-Text ''Search''\),\$script:Search,\$script:Filter,\$clearSearch,\$showAllApps,\$refreshScan,\$appOptions,\$appMenu\)\)' -and $ui -match 'App details \(show / hide\)' -and $ui -match '\$showAllApps.Add_Click\(\{Reset-DwellInventoryFilters\}\)') 'accepted visible Clear/Reset and compact toolbar; informational details grouped'
-Check ($ui -match '\$modeBar.Controls.AddRange\(@\(\(New-Text ''TV action''\),\$script:ActionMode,\$tickVisible,\$clear,\$suggest,' -and $ui -match '\$actions.Controls.AddRange\(@\(\$apply,\$retainedAppsMenu\)\)') 'all safety-critical action choices and confirmation remain direct'
+Check ($ui -match '\$filters.Controls.AddRange\(@\(\(New-Text ''Search''\),\$script:Search,\$script:Filter,\$clearSearch,\$showAllApps,\$refreshScan,\$appOptions,\$appMenu\)\)' -and $ui -match 'Show or hide app details' -and $ui -match '\$showAllApps.Add_Click\(\{Reset-DwellInventoryFilters\}\)') 'accepted visible Clear/Reset and compact toolbar; informational details grouped'
+Check ($ui -match '\$modeBar.Controls.AddRange\(@\(\$tickVisible,\$clear,\$suggest,' -and $ui -match '\$actions.Controls.AddRange\(@\(\$apply,\$reviewUninstall,\$reviewPreinstalled,\$retainedAppsMenu\)\)') 'all safety-critical action choices and confirmation remain direct'
 Check ($main -match '\$dialog.AcceptButton=\$no; \$dialog.CancelButton=\$no') 'modal default remains Cancel'
 # Derived from old 9-control source budgets and new 8-control source explicit widths.
 # Approximate glyph padding conservatively; actual WinForms additionally measures

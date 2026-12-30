@@ -1,4 +1,4 @@
-# Actual source functions with offline WinForms-independent fixtures. No TV or network.
+﻿# Actual source functions with offline WinForms-independent fixtures. No TV or network.
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'App/Engine.ps1')
@@ -28,7 +28,7 @@ $main=Get-Content (Join-Path $root 'App/FireTV-Tidy.ps1') -Raw;$ui=Get-Content (
 Check ($main -match 'protected apps · No changes available' -and $main.Contains('@(''Tick'',$tickVisibleNow)') -and $main.Contains('$grid.Columns[$entry[0]].Visible=$entry[1]')) 'actual protected-only route removes false selection affordance'
 Check ($cs -match 'DataGridViewCheckBoxColumn' -and $cs -match 'Cells\[e.ColumnIndex\].ReadOnly' -and $cs -match 'if\(!eligible\)\{e.PaintBackground') 'true disabled checkbox / cell paint guarded'
 Check ($ui -match '\$tickVisible.Enabled=\(\$available -and \$pick.SelectRemaining -gt 0\)' -and $ui -match 'Get-DwellActionPresentation' -and (Get-DwellActionPresentation 'Uninstall user apps' 'Disable' 2).Review -match 'Review uninstalling 2' -and (Get-DwellActionPresentation 'Hide/disable' 'Disable' 2).Review -match 'Review disabling 2') 'actual bulk gate and specific review labels'
-Check ($ui -match 'App tools…' -and $ui -match 'Check optional preinstalled removal…' -and $ui -match 'Keep removed list') 'explicit uninstall and recovery preserved'
+Check ($ui -match 'App tools…' -and $ui -match 'Check optional preinstalled removal…' -and $ui -match 'Saved removal reminders') 'explicit uninstall and recovery preserved'
 Check ($ui -match 'Add-DwellToolCard' -and $ui -notmatch 'Hide advanced actions' -and $ui -match '\$script:TaskPage -ne \$visiblePage') 'clear real tools navigation, no unrelated stale result'
 foreach($name in @('Sync-TestedDnsChoices','Get-DwellDnsResultRows','Select-DwellTestedDns','Get-SelectedDnsProviderId')){
  . ([scriptblock]::Create((FunctionText 'App/AdBlockingPanel.ps1' $name)))

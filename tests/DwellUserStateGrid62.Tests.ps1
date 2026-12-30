@@ -101,8 +101,8 @@ Check (@(Get-DwellApplicableActionModes $scan.Rows @($scan.UninstalledRows+$conf
 $main=[IO.File]::ReadAllText((Join-Path $root App/FireTV-Tidy.ps1))
 Check ($main.IndexOf('function Get-DwellDisplayInventoryRows') -lt $main.IndexOf("Write-StartupStage 'Building LauncherPanel.ps1'")) 'display helper defined before construction-time panels'
 $show=$ast.Find({param($a)$a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -ceq 'Show-Rows'},$true).Extent.Text
-Check ($show.IndexOf('Sync-DwellApplicableActionMode') -lt $show.IndexOf('Get-DwellGridEditPlan') -and $show.IndexOf('Sync-DwellApplicableActionMode') -lt $show.IndexOf('Bind-DwellInventoryGridRow')) 'genuine mode selection occurs before row reconciliation/binding'
-Check ($show.Contains("$"+'hideVisible=($mode -ceq ''Hide/disable''') -and $show.Contains("$"+'removeVisible=($mode -ceq ''Uninstall user apps''')) 'only current eligible action column rendered'
+Check (($ast.Find({param($a)$a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -ceq 'Get-DwellVisibleInventoryRows'},$true).Extent.Text.Contains('-SelectionFirst')) -and $show.Contains('Get-DwellVisibleInventoryRows') -and -not $show.Contains('Sync-DwellApplicableActionMode') -and $show.IndexOf('Get-DwellGridEditPlan') -lt $show.IndexOf('Bind-DwellInventoryGridRow')) 'selection-first filtering before row reconciliation/binding without mode coercion'
+Check ($show.Contains('$hideVisible=$false') -and $show.Contains('$removeVisible=$false')) 'duplicate row action columns hidden; reviewed action in footer'
 $fixtureScan=$scan;$script:Scan=$null;Check (@(Get-DwellDisplayInventoryRows).Count -eq 0) 'disconnection clears installed and observed absent display'
 $uiAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root App/InterfacePanel.ps1),[ref]$tokens,[ref]$errors)
 if($errors.Count){throw $errors}

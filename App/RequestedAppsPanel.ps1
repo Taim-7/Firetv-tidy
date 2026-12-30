@@ -51,9 +51,8 @@
     } 'Forgetting a PC app match'})
     $tick.Add_Click({
         if ($script:Busy) {return}
-        if ([string]$script:ActionMode.SelectedItem -eq 'Uninstall user apps') {Show-Problem 'Choose Hide/disable before selecting requested apps.';return}
         $count=0
-        foreach ($row in $script:Rows) {$role=Get-RequestedAppRole $row.Package $script:Scan.Identity;$row.Checked=($null -ne $role -and (Test-AppActionable $row));if ($row.Checked) {$count++}}
+        foreach ($row in $script:Rows) {$role=Get-RequestedAppRole $row.Package $script:Scan.Identity;if($null -ne $role -and (Test-DwellReviewSelectable $row)){if(-not $row.Checked){$count++};$row.Checked=$true}}
         Show-Rows;Write-TidyLog "$count requested app(s) selected for review.";$dialog.Close()
     })
     $dialog.Add_FormClosing({param($sender,$event) if ($script:Busy) {$event.Cancel=$true;$script:CancelRequested=$true}})

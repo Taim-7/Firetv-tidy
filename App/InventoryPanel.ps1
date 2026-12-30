@@ -8,9 +8,9 @@ function Get-ReviewedDeviceScan {
     if ($fresh.Identity.Id -ne $script:Scan.Identity.Id -or $fresh.Identity.Fingerprint -ne $script:Scan.Identity.Fingerprint) {throw 'The TV changed. Reconnect and scan before reviewing changes.'}
     return $fresh
 }
-function Uninstall-SelectedApps {
+function Uninstall-SelectedApps([string[]]$Packages) {
     $fresh=Get-ReviewedDeviceScan
-    $names=@($script:Rows | Where-Object Checked | ForEach-Object {$_.Package})
+    $names=@(if($PSBoundParameters.ContainsKey('Packages')){$Packages}else{$script:Rows | Where-Object Checked | ForEach-Object {$_.Package}})
     $ops=@(New-UninstallPlan $fresh $names)
     $lines=New-Object 'System.Collections.Generic.List[string]'
     $lines.Add("UNINSTALL $($ops.Count) user app(s) from $($fresh.Identity.Model).")
@@ -22,7 +22,7 @@ function Uninstall-SelectedApps {
         $lines.Add("UNINSTALL: $($op.Label) [$($op.Package)]$version")
     }
     $lines.Add('');$lines.Add('Only this reviewed uninstall list runs. Animation and DNS checkboxes do not run with this action. A separate receipt is saved before deletion; each package is checked afterwards.')
-    if (-not (Confirm-Plan 'Uninstall selected user apps' ($lines -join "`r`n") 'Uninstall these apps')) {return}
+    if (-not (Confirm-Plan 'Uninstall selected user apps' ($lines -join "`r`n") 'Uninstall these apps') -or $script:CancelRequested) {return}
     try {$null=Invoke-UninstallPlan $fresh $ops (Join-Path $script:DataRoot 'Uninstall-receipts')}
     finally {$script:LastChange=[DateTime]::UtcNow;$null=Refresh-AfterDeviceChange $fresh.Identity 'Uninstall'}
 }
@@ -126,13 +126,21 @@ function Show-RetainedOptionalPicker($Items,[bool]$Restore=$false) {
         return @(foreach($index in $list.CheckedIndices){$Items[[int]$index]})
     }finally{$dialog.Dispose()}
 }
-function Start-RetainedOptionalRemoval {
+function Start-RetainedOptionalRemoval([string[]]$Packages) {
     if($script:Busy -or $null -eq $script:Scan){return}
+    $explicit=$PSBoundParameters.ContainsKey('Packages')
+    $requested=@($Packages)
     Run-Task {
         $fresh=Get-ReviewedDeviceScan
         $eligible=@(New-RetainedOptionalRemovalPlan $fresh)
         if(-not $eligible.Count){Show-Problem 'No reviewed optional preinstalled app met the current firmware, UID, protection and restore checks. Normal hide/disable remains a separate choice.';return}
-        $selection=@(Show-RetainedOptionalPicker $eligible $false)
+        if($explicit){
+            # Current fresh firmware proof must cover every selected package.
+            # Never reduce a mixed selection to a destructive subset.
+            if(-not $requested.Count){return}
+            $selection=@($eligible|Where-Object {$_.Package -cin $requested})
+            if($selection.Count -ne @($requested|Select-Object -Unique).Count){Show-Problem 'One or more selected preinstalled apps did not pass the live removal and restore checks. Nothing was removed.';return}
+        }else{$selection=@(Show-RetainedOptionalPicker $eligible $false)}
         if(-not $selection.Count){return}
         $lines=@('Remove only these reviewed preinstalled apps for user 0. The firmware APK must remain. This uses pm uninstall -k --user 0, requesting data retention; actual data or later recovery is not guaranteed.',
             'Expect these app launches and linked features or playback to stop. Subscriptions are not cancelled. A separate saved removal record can be used to review restoring the exact retained firmware APK.',

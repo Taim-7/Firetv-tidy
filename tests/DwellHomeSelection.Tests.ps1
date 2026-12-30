@@ -49,7 +49,7 @@ Check ((Get-DwellHomeSelectionOffer $cap 'Dwell').CanOpen -and (Get-DwellHomeSel
 $script:picker='No activity found';$script:defaults='No activity found';$script:access='No activity found';$script:resolver='com.amazon.tv.launcher/.ui.HomeActivity_vNext';$script:candidates=@($script:resolver)
 $script:features='feature:android.hardware.wifi';$script:calls=@();$cap=Get-DwellHomeCapability $id
 Check ($cap.DefaultHome -ceq 'com.amazon.tv.launcher/.ui.HomeActivity_vNext' -and -not (Get-DwellHomeSelectionOffer $cap 'Dwell').CanOpen -and $cap.RoleRoute -ceq 'Not confirmed' -and $cap.AccessibilityPicker -ceq 'Not resolved') 'AFTKM stock resolver is proven, role/ordinary accessibility not proven'
-Check ((Format-DwellHomeGuide $cap) -match 'blank, blocked or inaccessible, stop' -and (Format-DwellHomeGuide $cap) -match 'Launch on boot' -and (Format-DwellHomeGuide $cap) -match 'Startup is not proven') 'ordinary helper UI and startup verification separated'
+Check ((Format-DwellHomeGuide $cap) -match 'not verified' -and (Format-DwellHomeGuide $cap) -notmatch 'Home on Fire options|separate optional accessibility app' -and (Format-DwellHomeGuide $cap) -match 'actual restart') 'normal fallback does not suggest an absent helper; startup verification separated'
 $script:defaults='com.android.settings/.DefaultApps';$script:access='com.android.settings/.Accessibility';$script:calls=@()
 $scan=[pscustomobject]@{Identity=$id;HomeResolverComponent=$script:resolver;ReportedHomeComponents=@($script:resolver);AccessibilityReadSucceeded=$true;AccessibilityPackages=@('com.spocky.projengmenu');Rows=@([pscustomobject]@{Package='org.firetvtidy.apps'})}
 $cap=Get-DwellHomeCapability $id $scan
@@ -87,7 +87,7 @@ Check (-not(Get-DwellHomeSelectionOffer $cap 'Dwell').CanOpen) 'missing recovera
 $script:candidates=@($script:stock);$cap=Get-DwellHomeCapability $id
 Check (-not(Get-DwellHomeSelectionOffer $cap 'Dwell').CanOpen -and (Get-DwellHomeSelectionOffer $cap 'Amazon').CanOpen) 'absent Dwell not invented; stock recovery still possible'
 $guide=Format-DwellHomeGuide $cap
-Check ($guide -match 'separate optional accessibility app' -and $guide -match 'launch on boot disabled' -and $guide -match 'long-press Home escape enabled' -and $guide -match 'Override current launcher' -and $guide -match 'No service or startup setting is switched on' -and $guide -match 'Settings for Set as Home') 'reversible optional fallback and native first-use guidance'
+Check ($guide -match 'Override current launcher' -and $guide -match 'Keep Amazon Home installed' -and $guide -match 'Settings for Set as Home' -and $guide -notmatch 'Home on Fire options|separate optional accessibility app') 'installed Projectivy recovery and native first-use guidance without suggesting another launcher'
 $script:candidates=@($script:stock,$script:alias);$script:calls=@();$cap=Get-DwellHomeCapability $id
 $reply=Open-DwellHomeSelection $id 'Dwell' $cap.PickerComponent
 Check ($reply -match 'choose Dwell yourself' -and @($script:calls | Where-Object {$_ -match '^am start'}).Count -eq 1 -and -not ($script:calls -match 'set-home-activity|settings put|pm grant|input keyevent')) 'explicit system picker opener selects nothing'
@@ -131,7 +131,7 @@ $script:consent=$true;$script:reviewCount=0;$script:calls=@();Start-DwellHomeGui
 Check ($script:reviewCount -eq 1 -and @($script:calls | Where-Object {$_ -match '^am start'}).Count -eq 1 -and -not ($script:calls -match 'settings put|pm grant|set-home-activity|input keyevent')) 'approved actual guide only opens the confirmed normal system picker'
 $script:consent=$false
 $script:reviewCount=0;$script:candidates=@($script:stock);$script:calls=@();Start-DwellHomeGuide
-Check ($script:reviewCount -eq 0 -and -not ($script:calls -match '^am start') -and $script:HomeStatus.Text -match 'Home on Fire') 'fallback guide never installs, starts or grants'
+Check ($script:reviewCount -eq 0 -and -not ($script:calls -match '^am start') -and $script:HomeStatus.Text -match 'Home-button behaviour and startup: not verified' -and $script:HomeStatus.Text -notmatch 'Home on Fire options') 'normal fallback guide never installs, starts or grants'
 $script:homeSent=0;Start-DwellHomeButtonReview;Check ($script:homeSent -eq 0) 'declined actual verify route sends no Home'
 $script:resolver=$script:alias;$script:candidates=@($script:stock,$script:alias);$script:calls=@();Start-DwellRestoreHome
 Check ($script:legacyRestore -eq 0 -and -not ($script:calls -match '^am start')) 'actual declined Dwell-system restore never triggers Projectivy writes'
